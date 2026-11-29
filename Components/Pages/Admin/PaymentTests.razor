@@ -1,0 +1,34 @@
+@page "/admin/payment-tests"
+@attribute [Authorize(Roles = "Admin")]
+@layout AdminLayout
+@inject ZarinpalService Zarinpal
+@inject ParsianService Parsian
+@inject IConfiguration Configuration
+
+<PageTitle>تست درگاه پرداخت | مدیریت پاپی</PageTitle>
+<h1>تست درگاه پرداخت</h1>
+<p>پرداخت با پایانه واقعی از کارت کسر می‌شود. این پرداخت سفارشی در فروشگاه ایجاد نمی‌کند.</p>
+@if (!string.IsNullOrEmpty(Message))
+{
+    <p role="status" class="alert-papey alert-info">@Message</p>
+}
+<form class="card-box" method="post" action="/admin/payment-tests/start">
+    <AntiforgeryToken />
+    <label for="test-amount" class="form-label">مبلغ تست (ریال)</label>
+    <input class="form-input" id="test-amount" name="amount" type="number" min="1000" max="100000000" step="1" required />
+    <fieldset style="margin-block:16px">
+        <legend>درگاه پرداخت</legend>
+        <label><input name="gateway" value="zarinpal" type="radio" checked="@ZarinpalReady" disabled="@(!ZarinpalReady)" /> زرین‌پال</label>
+        <label><input name="gateway" value="parsian" type="radio" checked="@(!ZarinpalReady && Parsian.IsConfigured)" disabled="@(!Parsian.IsConfigured)" /> تجارت الکترونیک پارسیان</label>
+    </fieldset>
+    @if (!ZarinpalReady || !Parsian.IsConfigured)
+    {
+        <p>درگاه غیرفعال به تنظیمات پایانه و آدرس بازگشت HTTPS نیاز دارد.</p>
+    }
+    <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(!ZarinpalReady && !Parsian.IsConfigured)">پرداخت تست</button></div>
+</form>
+
+@code {
+    [SupplyParameterFromQuery] public string? Message { get; set; }
+    private bool ZarinpalReady => Zarinpal.IsConfigured && PaymentTestEndpoints.ZarinpalCallback(Configuration) is not null;
+}
