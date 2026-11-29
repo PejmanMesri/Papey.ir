@@ -8,7 +8,7 @@ public sealed class OrderAdminSmsQueue(IDbContextFactory<AppDbContext> factory, 
     // Called inside the payment transaction while the order row is locked.
     public async Task EnqueueAsync(AppDbContext db, Order order, CancellationToken ct = default)
     {
-        if (order.PaidAt is null || order.Status != OrderStatus.Paid) return;
+        if (order.IsPaymentTest || order.PaidAt is null || order.Status != OrderStatus.Paid) return;
         foreach (var phone in sms.OrderNotificationPhones)
             if (!await db.OrderAdminSmsJobs.AnyAsync(j => j.OrderId == order.Id && j.Phone == phone, ct))
                 db.OrderAdminSmsJobs.Add(new() { OrderId = order.Id, Phone = phone, IsSandbox = sms.IsSandbox });
@@ -39,7 +39,7 @@ public sealed class OrderAdminSmsQueue(IDbContextFactory<AppDbContext> factory, 
             await tx.CommitAsync(ct);
         }
         var order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == job.OrderId, ct);
-        if (order.PaidAt is null || order.Status is OrderStatus.Pending or OrderStatus.PaymentFailed or OrderStatus.Cancelled ||
+        if (order.IsPaymentTest || order.PaidAt is null || order.Status is OrderStatus.Pending or OrderStatus.PaymentFailed or OrderStatus.Cancelled ||
             !sms.OrderNotificationPhones.Contains(job.Phone))
         {
             job.State = ShippingSmsState.Cancelled;

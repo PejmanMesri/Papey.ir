@@ -21,6 +21,8 @@ public class Order
     [MaxLength(20)]
     public string OrderNumber { get; set; } = string.Empty;
 
+    [NotMapped] public bool IsPaymentTest => OrderNumber.StartsWith("PT-", StringComparison.Ordinal);
+
     public int? UserId { get; set; }
     public AppUser? User { get; set; }
 

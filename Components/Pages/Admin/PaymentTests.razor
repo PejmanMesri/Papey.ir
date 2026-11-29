@@ -4,18 +4,27 @@
 @inject ZarinpalService Zarinpal
 @inject ParsianService Parsian
 @inject IConfiguration Configuration
+@inject IDbContextFactory<AppDbContext> DbFactory
 
 <PageTitle>تست درگاه پرداخت | مدیریت پاپی</PageTitle>
 <h1>تست درگاه پرداخت</h1>
-<p>پرداخت با پایانه واقعی از کارت کسر می‌شود. این پرداخت سفارشی در فروشگاه ایجاد نمی‌کند.</p>
+<p>پرداخت با پایانه واقعی از کارت کسر می‌شود. یک عدد از مدل انتخاب‌شده با مبلغ تست و آدرس ذخیره‌شده حساب ثبت می‌شود. پیامک برای سفارش تست ارسال نمی‌شود.</p>
 @if (!string.IsNullOrEmpty(Message))
 {
     <p role="status" class="alert-papey alert-info">@Message</p>
 }
 <form class="card-box" method="post" action="/admin/payment-tests/start">
     <AntiforgeryToken />
+    <label for="test-product" class="form-label">محصول، رنگ و سایز</label>
+    <select id="test-product" name="variantId" class="form-input" required>
+        <option value="">انتخاب محصول</option>
+        @foreach (var variant in _variants)
+        {
+            <option value="@variant.Id">@variant.Product.Name · @variant.Color · @variant.Size</option>
+        }
+    </select>
     <label for="test-amount" class="form-label">مبلغ تست (ریال)</label>
-    <input class="form-input" id="test-amount" name="amount" type="number" min="1000" max="100000000" step="1" required />
+    <input class="form-input" id="test-amount" name="amount" type="number" min="1000" max="100000000" step="10" required />
     <fieldset style="margin-block:16px">
         <legend>درگاه پرداخت</legend>
         <label><input name="gateway" value="zarinpal" type="radio" checked="@ZarinpalReady" disabled="@(!ZarinpalReady)" /> زرین‌پال</label>
@@ -29,6 +38,17 @@
 </form>
 
 @code {
+    private List<ProductVariant> _variants = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _variants = (await db.ProductVariants.AsNoTracking().Include(v => v.Product)
+            .Where(v => v.IsEnabled && v.Product.IsActive)
+            .OrderBy(v => v.Product.Name).ThenBy(v => v.Id).ToListAsync())
+            .Where(v => ProductInventory.CanOrder(v, 1)).ToList();
+    }
+
     [SupplyParameterFromQuery] public string? Message { get; set; }
     private bool ZarinpalReady => Zarinpal.IsConfigured && PaymentTestEndpoints.ZarinpalCallback(Configuration) is not null;
 }
