@@ -113,6 +113,8 @@ builder.Services.AddHostedService<OrderAdminSmsWorker>();
 builder.Services.AddScoped<ShippingSmsQueue>();
 builder.Services.AddHostedService<ShippingSmsWorker>();
 builder.Services.AddSingleton<ZarinpalService>();
+if (builder.Configuration.GetValue<bool>("PARSIAN_ENABLED"))
+    builder.Services.AddHttpClient<ParsianService>(client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHostedService<PendingOrderExpiryService>();
 
 builder.Services.AddRazorComponents()
