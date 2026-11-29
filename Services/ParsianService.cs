@@ -34,7 +34,10 @@ public sealed class ParsianService(HttpClient client, IConfiguration config, ILo
         if (Field(result, "Status") == "0" && TryToken(Field(result, "Token"), out var token))
             return new(true, Authority(token), $"{BaseUrl}/NewIPG/?Token={token}", null);
 
-        return new(false, null, null, "درخواست پرداخت پارسیان پذیرفته نشد.");
+        var status = Field(result, "Status");
+        return new(false, null, null, short.TryParse(status, out var code)
+            ? $"درخواست پرداخت پارسیان پذیرفته نشد (کد {code})."
+            : "پاسخ معتبر از درگاه پارسیان دریافت نشد.");
     }
 
     public async Task<PaymentVerifyResult> VerifyAsync(long token, long orderId, long amount)

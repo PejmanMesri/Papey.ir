@@ -15,8 +15,10 @@ public static class PaymentTestEndpoints
     public const string Page = "/admin/payment-tests";
     private const string Return = Page + "/return";
     private const string Cookie = "PapeyGatewayTest";
+    // The shared PEC test terminal can already contain low numeric order IDs.
+    private const long ParsianTestOrderOffset = 19_091_000_000_000_000L;
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(20);
-    private sealed record Attempt(string Gateway, long Amount, int OrderId, string Authority, string User);
+    private sealed record Attempt(string Gateway, long Amount, int OrderId, string Authority, string User, long? ProviderOrderId);
 
     public static string? ZarinpalCallback(IConfiguration config) =>
         Uri.TryCreate(config["PAYMENT_TEST_ORIGIN"] ?? config["ZARINPAL_CALLBACK_URL"] ?? config["SITE_URL"], UriKind.Absolute, out var origin)
@@ -73,8 +75,9 @@ public static class PaymentTestEndpoints
             db.Orders.Add(order);
             await db.SaveChangesAsync();
             var callback = ZarinpalCallback(config);
+            var providerOrderId = ParsianTestOrderOffset + order.Id;
             var payment = gateway == "parsian"
-                ? await parsian.RequestAsync(amount, order.Id)
+                ? await parsian.RequestAsync(amount, providerOrderId)
                 : callback is null
                     ? new PaymentRequestResult(false, null, null, "آدرس HTTPS بازگشت تست تنظیم نشده است.")
                     : await zarinpal.RequestPaymentAsync(amount, "تست درگاه مدیریت پاپی", callbackUrl: callback);
@@ -84,7 +87,7 @@ public static class PaymentTestEndpoints
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var attempt = new Attempt(gateway, amount, order.Id, payment.Authority!, user!);
+            var attempt = new Attempt(gateway, amount, order.Id, payment.Authority!, user!, providerOrderId);
             http.Response.Cookies.Append(Cookie, Protector(protection).Protect(JsonSerializer.Serialize(attempt), Lifetime),
                 new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, Path = Page, MaxAge = Lifetime });
             return Results.Redirect(payment.PaymentUrl!);
@@ -125,7 +128,7 @@ public static class PaymentTestEndpoints
                 return Message("موجودی محصول تغییر کرده است؛ پرداخت سفارش تأیید نشد.");
 
             var result = isParsian
-                ? await parsian.VerifyAsync(token, attempt.OrderId, attempt.Amount)
+                ? await parsian.VerifyAsync(token, attempt.ProviderOrderId ?? attempt.OrderId, attempt.Amount)
                 : await zarinpal.VerifyPaymentAsync(attempt.Authority, attempt.Amount);
             if (!result.Success) return Message(result.Error ?? "تأیید پرداخت انجام نشد.");
 
