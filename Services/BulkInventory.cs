@@ -8,7 +8,7 @@ public enum BulkStockMode { Unavailable, Limited, Unlimited }
 
 public static class BulkInventory
 {
-    public static async Task<int> ApplyAsync(AppDbContext db, int typeId, int colorId, int sizeId,
+    public static async Task<int> ApplyAsync(AppDbContext db, int? typeId, int colorId, int sizeId,
         BulkStockMode mode, int quantity)
     {
         if (!Enum.IsDefined(mode) || (mode == BulkStockMode.Limited && quantity < 1))
@@ -17,12 +17,12 @@ public static class BulkInventory
         await using var tx = await db.Database.BeginTransactionAsync();
         var color = await db.Colors.SingleAsync(c => c.Id == colorId && c.IsActive);
         var size = await db.Sizes.SingleAsync(s => s.Id == sizeId && s.IsActive);
-        if (!await db.ProductTypes.AnyAsync(t => t.Id == typeId && t.IsActive))
+        if (typeId.HasValue && !await db.ProductTypes.AnyAsync(t => t.Id == typeId && t.IsActive))
             throw new InvalidOperationException("نوع محصول فعال نیست.");
 
         var products = await db.Products.FromSqlInterpolated($"""
             SELECT p.* FROM "Products" p JOIN "Categories" c ON c."Id" = p."CategoryId"
-            WHERE COALESCE(p."ProductTypeId", c."ProductTypeId") = {typeId}
+            WHERE {typeId.HasValue} = FALSE OR COALESCE(p."ProductTypeId", c."ProductTypeId") = {typeId.GetValueOrDefault()}
             ORDER BY p."Id" FOR UPDATE OF p
             """).ToListAsync();
         var ids = products.Select(p => p.Id).ToArray();

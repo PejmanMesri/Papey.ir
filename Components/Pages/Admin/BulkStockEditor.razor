@@ -4,10 +4,10 @@
 
 <details class="card-box" style="margin-bottom:20px">
     <summary><strong>تنظیم گروهی موجودی</strong></summary>
-    <p>یک نوع محصول، رنگ و سایز را انتخاب کنید. تغییر روی همهٔ محصولات آن نوع اعمال می‌شود.</p>
+    <p>رنگ و سایز را انتخاب کنید. برای محدود کردن تغییر به یک نوع محصول، آن را از فهرست انتخاب کنید.</p>
     <form @onsubmit="Apply" @onsubmit:preventDefault>
         <fieldset class="form-grid" disabled="@_busy">
-            <label>نوع محصول<select class="form-input" @bind="_type"><option value="0">انتخاب کنید</option>
+            <label>نوع محصول<select class="form-input" @bind="_type"><option value="0">همهٔ انواع محصول</option>
                 @foreach (var item in _types) { <option value="@item.Id">@item.Name</option> }
             </select></label>
             <label>رنگ<select class="form-input" @bind="_color"><option value="0">انتخاب کنید</option>
@@ -26,7 +26,7 @@
                 <label>تعداد برای هر محصول<input class="form-input" type="number" min="1" required @bind="_quantity" /></label>
             }
         </fieldset>
-        <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(_busy || _type == 0 || _color == 0 || _size == 0)">اعمال موجودی</button></div>
+        <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(_busy || _color == 0 || _size == 0)">اعمال موجودی</button></div>
         @if (_message is not null) { <p role="status">@_message</p> }
     </form>
 </details>
@@ -48,14 +48,15 @@
 
     private async Task Apply()
     {
-        if (_busy || _type == 0 || _color == 0 || _size == 0) return;
+        if (_busy || _color == 0 || _size == 0) return;
         _busy = true;
         _message = null;
         try
         {
-            if (!await JS.InvokeAsync<bool>("confirm", "موجودی این ترکیب برای همهٔ محصولات نوع انتخاب‌شده تغییر کند؟")) return;
+            var scope = _type == 0 ? "همهٔ محصولات" : $"محصولات نوع «{_types.Single(t => t.Id == _type).Name}»";
+            if (!await JS.InvokeAsync<bool>("confirm", $"موجودی رنگ و سایز انتخاب‌شده برای {scope} تغییر کند؟")) return;
             await using var db = await DbFactory.CreateDbContextAsync();
-            var count = await BulkInventory.ApplyAsync(db, _type, _color, _size, _mode, _quantity);
+            var count = await BulkInventory.ApplyAsync(db, _type == 0 ? null : _type, _color, _size, _mode, _quantity);
             _message = count == 0 ? "محصولی برای تغییر پیدا نشد." :
                 $"موجودی {PersianHelpers.ToPersianDigits(count.ToString())} محصول به‌روزرسانی شد.";
         }
