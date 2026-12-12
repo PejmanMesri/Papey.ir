@@ -103,6 +103,17 @@ try
     Check(await Reserve(added.Id, 500), "Unlimited override works on a finite-stock product");
     Check(await ApplyBulk(BulkStockMode.Unavailable) == 2 && !await Reserve(available.Id, 1)
         && !await Reserve(added.Id, 1), "Bulk unavailable blocks both combinations");
+    var otherCategory = new Category { Name = "Other", Slug = "inventory-other", ProductTypeId = type.Id };
+    var otherProduct = new Product { Name = "Other product", Slug = "inventory-other-product", Category = otherCategory, ProductTypeId = type.Id, Price = 100 };
+    db.Products.Add(otherProduct);
+    await db.SaveChangesAsync();
+    await using (var categoryContext = factory.CreateDbContext())
+    {
+        Check(await BulkInventory.ApplyAsync(categoryContext, type.Id, category.Id, color.Id, size.Id, BulkStockMode.Limited, 6) == 2,
+            "Bulk stock can scope an update to one category within a product type");
+    }
+    Check(!await db.ProductVariants.AnyAsync(v => v.ProductId == otherProduct.Id && v.ColorId == color.Id && v.SizeId == size.Id),
+        "Category-scoped bulk stock leaves other categories unchanged");
     Check(await db.ProductVariants.AnyAsync(v => v.Id == finite.Id && v.IsEnabled && v.Stock == 3
         && v.UnlimitedStockOverride == null), "Bulk stock preserves other colors and sizes");
     await db.ProductVariants.Where(v => v.Id == available.Id).ExecuteUpdateAsync(set => set

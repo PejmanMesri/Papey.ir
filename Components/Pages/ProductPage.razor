@@ -58,6 +58,10 @@ else
                 <a href="/">خانه</a>
                 <span> / </span><a href="/category/@_product.Category.Slug">@_product.Category.Name</a>
             </p>
+            @if (ProductType is { } type)
+            {
+                <span class="product-type-badge"><ProductTypeSymbol TypeName="@type.Name" Value="@type.FilterIcon" />@type.Name</span>
+            }
             <h1 style="margin:0 0 12px; font-size:1.7rem">@_product.Name</h1>
             <div class="price-row" style="margin-bottom: 24px">
                 <span class="price" style="font-size:1.4rem">@_product.Price.ToToman()</span>
@@ -149,7 +153,8 @@ else
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _product = await db.Products
-            .Include(p => p.Category)
+            .Include(p => p.Category).ThenInclude(c => c.ProductType)
+            .Include(p => p.ProductType)
             .Include(p => p.Variants)
             .Include(p => p.Media)
             .FirstOrDefaultAsync(p => p.Slug == Slug && p.IsActive);
@@ -188,6 +193,7 @@ else
     }
 
     private List<string> _activeSizeOrder = new();
+    private ProductTypeEntity? ProductType => _product?.ProductType ?? _product?.Category.ProductType;
 
     private bool HasStock(string? color, string size)
         => _product?.Variants.Any(v => v.Color == color && v.Size == size && v.Stock > 0) ?? false;

@@ -10,6 +10,10 @@ public static class BulkInventory
 {
     public static async Task<int> ApplyAsync(AppDbContext db, int typeId, int colorId, int sizeId,
         BulkStockMode mode, int quantity)
+        => await ApplyAsync(db, typeId, null, colorId, sizeId, mode, quantity);
+
+    public static async Task<int> ApplyAsync(AppDbContext db, int typeId, int? categoryId, int colorId, int sizeId,
+        BulkStockMode mode, int quantity)
     {
         if (!Enum.IsDefined(mode) || (mode == BulkStockMode.Limited && quantity < 1))
             throw new ArgumentException("تعداد موجودی باید حداقل یک باشد.");
@@ -19,12 +23,23 @@ public static class BulkInventory
         var size = await db.Sizes.SingleAsync(s => s.Id == sizeId && s.IsActive);
         if (!await db.ProductTypes.AnyAsync(t => t.Id == typeId && t.IsActive))
             throw new InvalidOperationException("نوع محصول فعال نیست.");
+        if (categoryId is not null && !await db.Categories.AnyAsync(c => c.Id == categoryId && c.IsActive && c.ProductTypeId == typeId))
+            throw new InvalidOperationException("دسته‌بندی انتخاب‌شده با نوع محصول هماهنگ نیست.");
 
-        var products = await db.Products.FromSqlInterpolated($"""
-            SELECT p.* FROM "Products" p JOIN "Categories" c ON c."Id" = p."CategoryId"
-            WHERE COALESCE(p."ProductTypeId", c."ProductTypeId") = {typeId}
-            ORDER BY p."Id" FOR UPDATE OF p
-            """).ToListAsync();
+        var products = categoryId is { } scopedCategoryId
+            ? await db.Products.FromSqlInterpolated($"""
+                SELECT p.* FROM "Products" p JOIN "Categories" c ON c."Id" = p."CategoryId"
+                WHERE COALESCE(p."ProductTypeId", c."ProductTypeId") = {typeId}
+                AND (p."CategoryId" = {scopedCategoryId} OR EXISTS (
+                    SELECT 1 FROM "ProductCategories" pc WHERE pc."ProductId" = p."Id" AND pc."CategoryId" = {scopedCategoryId}
+                ))
+                ORDER BY p."Id" FOR UPDATE OF p
+                """).ToListAsync()
+            : await db.Products.FromSqlInterpolated($"""
+                SELECT p.* FROM "Products" p JOIN "Categories" c ON c."Id" = p."CategoryId"
+                WHERE COALESCE(p."ProductTypeId", c."ProductTypeId") = {typeId}
+                ORDER BY p."Id" FOR UPDATE OF p
+                """).ToListAsync();
         var ids = products.Select(p => p.Id).ToArray();
         var variants = await db.ProductVariants.Where(v => ids.Contains(v.ProductId)
             && (v.ColorId == colorId || (v.ColorId == null && v.Color == color.Name))

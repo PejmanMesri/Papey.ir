@@ -34,7 +34,7 @@
     [Parameter] public string? TypeName { get; set; }
     [Parameter] public EventCallback<bool> UploadingChanged { get; set; }
     private static readonly (string Value, string Label)[] Options =
-    [ ("", "خودکار"), ("tshirt", "تیشرت"), ("hoodie", "هودی"), ("long-sleeve", "لانگ اسلیو"), ("clothing", "عمومی") ];
+    [ ("", "خودکار"), ("tshirt", "تیشرت"), ("tshirt-print", "تیشرت چاپی"), ("hoodie", "هودی"), ("hoodie-print", "هودی چاپی"), ("long-sleeve", "لانگ اسلیو"), ("clothing", "عمومی") ];
     private string Selected => Value?.Trim().ToLowerInvariant() switch
     {
         null or "" or "—" => "",

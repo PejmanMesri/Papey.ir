@@ -4,11 +4,14 @@
 
 <details class="card-box" style="margin-bottom:20px">
     <summary><strong>تنظیم گروهی موجودی</strong></summary>
-    <p>یک نوع محصول، رنگ و سایز را انتخاب کنید. تغییر روی همهٔ محصولات آن نوع اعمال می‌شود.</p>
+    <p>نوع محصول، دسته‌بندی اختیاری، رنگ و سایز را انتخاب کنید. حالت پیش‌فرض دسته‌بندی «همه دسته‌بندی‌ها» است.</p>
     <form @onsubmit="Apply" @onsubmit:preventDefault>
         <fieldset class="form-grid" disabled="@_busy">
-            <label>نوع محصول<select class="form-input" @bind="_type"><option value="0">انتخاب کنید</option>
+            <label>نوع محصول<select class="form-input" @bind="_type" @bind:after="TypeChanged"><option value="0">انتخاب کنید</option>
                 @foreach (var item in _types) { <option value="@item.Id">@item.Name</option> }
+            </select></label>
+            <label>دسته‌بندی<select class="form-input" @bind="_category" disabled="@(_type == 0)"><option value="0">همه دسته‌بندی‌ها</option>
+                @foreach (var item in _categories.Where(item => item.ProductTypeId == _type)) { <option value="@item.Id">@item.Name</option> }
             </select></label>
             <label>رنگ<select class="form-input" @bind="_color"><option value="0">انتخاب کنید</option>
                 @foreach (var item in Colors.Where(c => c.IsActive)) { <option value="@item.Id">@item.Name</option> }
@@ -35,7 +38,8 @@
     [Parameter, EditorRequired] public IReadOnlyList<Color> Colors { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<Size> Sizes { get; set; } = [];
     private List<ProductTypeEntity> _types = [];
-    private int _type, _color, _size, _quantity = 1;
+    private List<Category> _categories = [];
+    private int _type, _category, _color, _size, _quantity = 1;
     private BulkStockMode _mode;
     private bool _busy;
     private string? _message;
@@ -44,7 +48,10 @@
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _types = await db.ProductTypes.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.DisplayOrder).ToListAsync();
+        _categories = await db.Categories.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.DisplayOrder).ToListAsync();
     }
+
+    private void TypeChanged() => _category = 0;
 
     private async Task Apply()
     {
@@ -53,9 +60,10 @@
         _message = null;
         try
         {
-            if (!await JS.InvokeAsync<bool>("confirm", "موجودی این ترکیب برای همهٔ محصولات نوع انتخاب‌شده تغییر کند؟")) return;
+            var scope = _category == 0 ? "همه دسته‌بندی‌های نوع انتخاب‌شده" : "دسته‌بندی انتخاب‌شده";
+            if (!await JS.InvokeAsync<bool>("confirm", $"موجودی این ترکیب برای {scope} تغییر کند؟")) return;
             await using var db = await DbFactory.CreateDbContextAsync();
-            var count = await BulkInventory.ApplyAsync(db, _type, _color, _size, _mode, _quantity);
+            var count = await BulkInventory.ApplyAsync(db, _type, _category == 0 ? null : _category, _color, _size, _mode, _quantity);
             _message = count == 0 ? "محصولی برای تغییر پیدا نشد." :
                 $"موجودی {PersianHelpers.ToPersianDigits(count.ToString())} محصول به‌روزرسانی شد.";
         }

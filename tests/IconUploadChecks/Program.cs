@@ -30,6 +30,8 @@ Check(ProductTypeIcons.Image("hoodie", "tshirt") == "/img/icons/tshirt.svg");
 Check(ProductTypeIcons.Image("hoodie", "hoodie") == "/img/icons/hoodie.svg");
 Check(ProductTypeIcons.Image("long-sleeve", "long-sleeve") == "/img/icons/long-sleeve.svg");
 Check(ProductTypeIcons.Image("basic", "clothing") == "/img/icons/clothing.svg");
+Check(ProductTypeIcons.Image("تیشرت چاپی", "tshirt") == "/img/icons/tshirt-print.svg");
+Check(ProductTypeIcons.Image("هودی چاپی", "hoodie") == "/img/icons/hoodie-print.svg");
 foreach (var path in Directory.GetFiles("wwwroot/img/icons", "*.svg"))
     Check(ProductTypeIconUploads.Validate(File.ReadAllBytes(path), ".svg").Length > 0);
 Console.WriteLine($"PASS: {checks} icon upload validation and selection checks");

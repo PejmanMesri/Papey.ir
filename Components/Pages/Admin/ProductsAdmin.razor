@@ -5,7 +5,6 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject IJSRuntime JS
 @inject NavigationManager Nav
-@inject IWebHostEnvironment Env
 
 <PageTitle>محصولات | پنل مدیریت پاپی</PageTitle>
 
@@ -129,7 +128,7 @@
                 <td data-label="تاریخ ثبت"><time datetime="@p.CreatedAt.ToString("O")">@PersianHelpers.ToPersianDateTime(p.CreatedAt)</time></td>
                 <td data-label="عملیات">
                     <a class="btn-papey btn-sm" href="/admin/products/@p.Id">✏️ ویرایش</a>
-                    <button class="btn-papey btn-sm btn-danger-papey" @onclick="() => Delete(p)">🗑</button>
+                    <button class="btn-papey btn-sm btn-outline" title="بایگانی محصول" disabled="@(!p.IsActive)" @onclick="() => Archive(p)">بایگانی</button>
                 </td>
             </tr>
         }
@@ -213,27 +212,18 @@
         if (t is not null) { t.IsActive = !t.IsActive; await db.SaveChangesAsync(); p.IsActive = t.IsActive; }
     }
 
-    private async Task Delete(Product p)
+    private async Task Archive(Product p)
     {
-        if (!await JS.InvokeAsync<bool>("confirm", $"محصول «{p.Name}» حذف شود؟")) return;
+        if (!await JS.InvokeAsync<bool>("confirm", $"محصول «{p.Name}» بایگانی شود؟ در صورت نیاز می‌توانید آن را دوباره فعال کنید.")) return;
+
         await using var db = await DbFactory.CreateDbContextAsync();
-        var designs = await db.ProductDesignMedia.Where(design => design.ProductId == p.Id).ToListAsync();
-        db.ProductVariants.RemoveRange(db.ProductVariants.Where(v => v.ProductId == p.Id));
-        db.ProductMedia.RemoveRange(db.ProductMedia.Where(m => m.ProductId == p.Id));
-        db.ProductDesignMedia.RemoveRange(designs);
         var target = await db.Products.FindAsync(p.Id);
         if (target is null) return;
-        db.Products.Remove(target);
+
+        target.IsActive = false;
+        target.HomeHeroSlot = null;
         await db.SaveChangesAsync();
-        foreach (var design in designs)
-        {
-            try
-            {
-                var filePath = Path.Combine(Env.ContentRootPath, "App_Data", "product-designs", Path.GetFileName(design.StoredFileName));
-                File.Delete(filePath);
-            }
-            catch { }
-        }
-        _products.Remove(p);
+        p.IsActive = false;
+        p.HomeHeroSlot = null;
     }
 }
