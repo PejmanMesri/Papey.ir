@@ -27,6 +27,9 @@ foreach (var extension in new[] { "png", "jpg", "jpeg", "webp", "gif", "avif", "
 Check(!ProductTypeIconUploads.IsUploaded("/uploads/type-icons/../../evil.svg"));
 Check(!ProductTypeIconUploads.IsUploaded("https://evil.test/icon.svg"));
 Check(ProductTypeIcons.Image("hoodie", "tshirt") == "/img/icons/tshirt.svg");
+Check(ProductTypeIcons.Image("hoodie", "hoodie") == "/img/icons/hoodie.svg");
+Check(ProductTypeIcons.Image("long-sleeve", "long-sleeve") == "/img/icons/long-sleeve.svg");
+Check(ProductTypeIcons.Image("basic", "clothing") == "/img/icons/clothing.svg");
 foreach (var path in Directory.GetFiles("wwwroot/img/icons", "*.svg"))
     Check(ProductTypeIconUploads.Validate(File.ReadAllBytes(path), ".svg").Length > 0);
 Console.WriteLine($"PASS: {checks} icon upload validation and selection checks");

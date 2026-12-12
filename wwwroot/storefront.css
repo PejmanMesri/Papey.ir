@@ -112,6 +112,7 @@
 .storefront-shell .clothing-type-option.is-selected { background:#eee; border-color:#111; color:#111; }
 .storefront-shell .clothing-type-icon { width:100%; height:84px; display:block; }
 .storefront-shell .clothing-type-icon img.product-type-photo { width:100%; height:84px; object-fit:cover; object-position:50% 30%; border-radius:0; }
+.storefront-shell .clothing-type-icon img.product-type-symbol { display:block; width:100%; height:84px; padding:8px; object-fit:contain; }
 .storefront-shell .product-detail { margin-block:40px 60px; gap:60px; }
 .storefront-shell .product-detail .gallery :is(img,video) { border-radius:0; border:0; }
 .storefront-shell .product-detail h1 { letter-spacing:-.04em; }
