@@ -113,37 +113,17 @@ public static class DbSeeder
     /// </summary>
     public static async Task EnsureStoreSeededAsync(AppDbContext db)
     {
-        var hasCurrentTypeCategories = await db.Categories.AnyAsync()
-            && await db.Categories.AllAsync(c => c.ProductTypeId != null);
-
-        if (!hasCurrentTypeCategories && await db.Categories.AnyAsync())
-            await ResetCatalogAsync(db);
+        // An established store owns its product types in the admin panel. Only a
+        // fresh, empty catalog receives the initial demo types and categories.
+        if (await db.Categories.AnyAsync())
+        {
+            await EnsureColorsSizesAsync(db);
+            return;
+        }
 
         await EnsureColorsSizesAsync(db);
         await EnsureProductTypesAsync(db);
-
-        if (await db.Categories.AnyAsync()) return;
         await SeedStoreAsync(db);
-    }
-
-    private static async Task ResetCatalogAsync(AppDbContext db)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync();
-
-        await db.ProductFavorites.ExecuteDeleteAsync();
-        await db.OrderItems.ExecuteDeleteAsync();
-        await db.Orders.ExecuteDeleteAsync();
-        await db.ProductMedia.ExecuteDeleteAsync();
-        await db.ProductDesignMedia.ExecuteDeleteAsync();
-        await db.ProductCategories.ExecuteDeleteAsync();
-        await db.ProductVariants.ExecuteDeleteAsync();
-        await db.Products.ExecuteDeleteAsync();
-        await db.Categories.ExecuteDeleteAsync();
-        await db.ProductTypes.ExecuteDeleteAsync();
-        await db.Colors.ExecuteDeleteAsync();
-        await db.Sizes.ExecuteDeleteAsync();
-
-        await transaction.CommitAsync();
     }
 
     private static async Task SeedStoreAsync(AppDbContext db)
