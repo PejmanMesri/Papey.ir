@@ -24,15 +24,16 @@ try{
  Check(saved.StartsWith("/uploads/images/")&&File.Exists(Path.Combine(root,"wwwroot",saved.TrimStart('/').Replace('/',Path.DirectorySeparatorChar))),"Uploaded guide persists in the shared image store");
  Check(await guides.ReadAsync(null,"هودی")==saved,"Custom clothing studio uses the same configured guide");Check(await guides.ReadAsync(types[0].Id,null)==ProductSizeGuides.ShirtImage,"Changing a hoodie guide preserves other clothing guides");
  var request=new CustomDesignRequest{Garment="hoodie",Colour="white",Size="XL",Quantity=2};var url=CustomDesignCatalog.WhatsAppUrl(request);var text=Uri.UnescapeDataString(new Uri(url).Query[6..]);
- Check(url.StartsWith("https://wa.me/989036421161?text=")&&text.Contains(request.Number)&&text.Contains("سلام")&&text.Contains("XL"),"WhatsApp handoff pre-fills greeting, request reference and garment details");
+ Check(StorePageTexts.ContactPhone=="09122197962"&&url.StartsWith(StorePageTexts.WhatsAppUrl+"?text=")&&text.Contains(request.Number)&&text.Contains("سلام")&&text.Contains("XL"),"Public phone and WhatsApp handoff use the configured contact number");
 
  var category=new Category{Name="Photo category",Slug="photo-test",ProductTypeId=types[1].Id};db.Categories.Add(category);await db.SaveChangesAsync();
  db.Products.AddRange(new Product{Name="Real photo",Slug="real-photo",CategoryId=category.Id,ProductTypeId=types[1].Id,ImageUrl="/uploads/images/real-photo.jpg",Price=100,HomeHeroSlot=1},new Product{Name="Hidden photo",Slug="hidden-photo",CategoryId=category.Id,ProductTypeId=types[1].Id,ImageUrl="/uploads/images/hidden.jpg",Price=100,IsActive=false});await db.SaveChangesAsync();
  var photos=new ProductTypePhotos(factory);Check(await photos.ReadAsync(types[1].Id)=="/uploads/images/real-photo.jpg","Type selector uses an active product photograph and ignores hidden products");
  Check(await photos.ReadAsync(999999)==null,"Empty product types allow the icon fallback");
 
- var pages=new StorePageTexts(factory);var about=await pages.ReadAsync("about");var contact=await pages.ReadAsync("contact");
+ var pages=new StorePageTexts(factory);var about=await pages.ReadAsync("about");var contact=await pages.ReadAsync("contact");var rules=await pages.ReadAsync("rules");
  Check(about["body"]==StorePageTexts.About.First(f=>f.Key=="body").Default,"Existing About copy is the default before the first edit");
+ Check(rules["body"]==StorePageTexts.Rules.First(f=>f.Key=="body").Default,"Rules page has editable default content before the first edit");
  about["heading"]="Changed heading";about["body"]="First paragraph\nSecond paragraph";
  Check(await pages.SaveAsync(AccountAccess.Principal(customer),"about",about)!=null,"Customer cannot edit store page text");
  Check(await pages.SaveAsync(null,"about",about)!=null,"Anonymous user cannot edit store page text");
@@ -40,6 +41,7 @@ try{
  Check((await pages.ReadAsync("about"))["body"]==about["body"],"Page text and paragraph breaks survive a fresh database read");
  contact["intro"]="New contact introduction";Check(await pages.SaveAsync(AccountAccess.Principal(seller),"contact",contact)==null,"Active seller can edit public pages without access to owner settings");
  Check((await pages.ReadAsync("about"))["heading"]=="Changed heading","Editing Contact preserves About content");
+ rules["body"]="Updated rules";Check(await pages.SaveAsync(AccountAccess.Principal(owner),"rules",rules)==null&& (await pages.ReadAsync("rules"))["body"]=="Updated rules","Owner can save rules page content");
  var stale=AccountAccess.Principal(seller);seller.IsDisabled=true;seller.AuthVersion++;await db.SaveChangesAsync();
  Check(await pages.SaveAsync(stale,"contact",contact)!=null,"Disabled seller cannot use an old principal to change page text");
  about["heading"]=" ";Check(await pages.SaveAsync(AccountAccess.Principal(owner),"about",about)!=null,"Empty page headings are rejected");

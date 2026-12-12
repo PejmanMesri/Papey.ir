@@ -9,7 +9,8 @@ public sealed record PageTextField(string Key, string Label, string Default, boo
 
 public sealed class StorePageTexts(IDbContextFactory<AppDbContext> factory)
 {
-    public const string ContactPhone = "09125977260";
+    public const string ContactPhone = "09122197962";
+    public const string WhatsAppUrl = "https://wa.me/989122197962";
 
     public static readonly PageTextField[] About = [
         new("eyebrow", "متن کوچک بالای عنوان", "درباره پاپی / کیفیت از انتخاب آغاز می‌شود", false, 300),
@@ -69,8 +70,13 @@ public sealed class StorePageTexts(IDbContextFactory<AppDbContext> factory)
         new("services", "انواع خدمات (هر مورد در یک خط)", "پوشاک سازمانی\nپوشاک تبلیغاتی\nلباس فرم\nلباس ورزشی", true, 2000),
         new("promises", "موارد تعهد (هر مورد در یک خط)", "کیفیت مطلوب\nقیمت رقابتی\nتولید مطابق نیاز شما", true, 2000)
     ];
+    public static readonly PageTextField[] Rules = [
+        new("heading", "عنوان صفحه", "قوانین و مقررات پاپی"),
+        new("intro", "متن معرفی", "استفاده از فروشگاه پاپی و ثبت سفارش به معنی پذیرش قوانین زیر است.", true, 2000),
+        new("body", "متن قوانین (هر بند در یک خط جدا)", "ثبت سفارش پس از انتخاب کالا و تکمیل اطلاعات تماس و نشانی انجام می‌شود.\nقیمت و موجودی کالاها در زمان ثبت سفارش معتبر است؛ در صورت بروز خطا یا نبود موجودی، پیش از ارسال با شما هماهنگ می‌کنیم.\nزمان آماده‌سازی و ارسال هر سفارش با توجه به نوع کالا و اطلاعات درج‌شده در صفحه محصول تعیین می‌شود.\nلطفاً هنگام ثبت سفارش، نام، شماره تماس و نشانی را با دقت وارد کنید؛ مسئولیت اطلاعات نادرست با خریدار است.\nدرخواست‌های مربوط به تعویض یا پیگیری سفارش را از طریق راه‌های ارتباطی پاپی مطرح کنید تا بررسی شوند.\nاطلاعات ثبت‌شده فقط برای پردازش، ارسال و پشتیبانی سفارش استفاده می‌شود و در اختیار اشخاص غیرمرتبط قرار نمی‌گیرد.", true, 12000)
+    ];
 
-    public static PageTextField[] Fields(string page) => page switch { "about" => About, "contact" => Contact, "wholesale" => Wholesale, _ => throw new ArgumentException("صفحه معتبر نیست.") };
+    public static PageTextField[] Fields(string page) => page switch { "about" => About, "contact" => Contact, "wholesale" => Wholesale, "rules" => Rules, _ => throw new ArgumentException("صفحه معتبر نیست.") };
     public async Task<Dictionary<string, string>> ReadAsync(string page)
     {
         var fields = Fields(page);

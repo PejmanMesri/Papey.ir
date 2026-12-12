@@ -11,11 +11,12 @@
 }
 else
 {
+    <PageTitle>@_product.Name | پاپی</PageTitle>
     <div class="product-detail">
         <div class="gallery">
             @if (_media.Count == 0)
             {
-                <button class="product-photo-open" type="button" aria-label="نمایش و بزرگ‌نمایی تصویر محصول" aria-haspopup="dialog" @onclick="() => OpenPicture(_product.ImageUrl)"><img src="@_product.ImageUrl" alt="@_product.Name" fetchpriority="high" decoding="async" /><span>بزرگ‌نمایی تصویر ⤢</span></button>
+                <img src="@_product.ImageUrl" alt="@_product.Name" />
             }
             else
             {
@@ -27,7 +28,7 @@ else
                     }
                     else
                     {
-                        <button class="product-photo-open" type="button" aria-label="نمایش و بزرگ‌نمایی تصویر محصول" aria-haspopup="dialog" @onclick="() => OpenPicture(current.Url)"><img src="@current.Url" alt="@(current.Alt ?? _product.Name)" fetchpriority="high" decoding="async" /><span>بزرگ‌نمایی تصویر ⤢</span></button>
+                        <img src="@current.Url" alt="@(current.Alt ?? _product.Name)" />
                     }
                 </div>
                 @if (_media.Count > 1)
@@ -37,7 +38,7 @@ else
                         {
                             var idx = i;
                             var m = _media[i];
-                            <button type="button" class="gallery-thumb @(idx == _activeMedia ? "active" : "")" aria-label="@(m.Type == MediaType.Video ? "نمایش ویدیو" : $"بزرگ‌نمایی تصویر {idx + 1}")" aria-haspopup="@(m.Type == MediaType.Image ? "dialog" : null)" @onclick="() => SelectGalleryMedia(idx)">
+                            <div class="gallery-thumb @(idx == _activeMedia ? "active" : "")" @onclick="() => _activeMedia = idx">
                                 @if (m.Type == MediaType.Video)
                                 {
                                     <span class="thumb-video">▶</span>
@@ -46,7 +47,7 @@ else
                                 {
                                     <img src="@m.Url" alt="@(m.Alt ?? _product.Name)" />
                                 }
-                            </button>
+                            </div>
                         }
                     </div>
                 }
@@ -58,15 +59,21 @@ else
                 <span> / </span><a href="/category/@_product.Category.Slug">@_product.Category.Name</a>
             </p>
             <h1 style="margin:0 0 12px; font-size:1.7rem">@_product.Name</h1>
-            <ProductPrice Price="SelectedPrice" OldPrice="_product.OldPrice" Detail="true" />
+            <div class="price-row" style="margin-bottom: 24px">
+                <span class="price" style="font-size:1.4rem">@_product.Price.ToToman()</span>
+                @if (_product.OldPrice is not null)
+                {
+                    <span class="old-price">@_product.OldPrice.Value.ToToman()</span>
+                }
+            </div>
 
             <label class="form-label">رنگ: <strong>@_selectedColor</strong></label>
             <div>
                 @foreach (var c in _colors)
                 {
-                    <button type="button" class="color-dot @(_selectedColor == c.Name ? "selected" : "")"
-                          style="background:@c.Hex" title="@c.Name" aria-label="@c.Name" aria-pressed="@(_selectedColor == c.Name)"
-                          @onclick="() => SelectColor(c.Name)"></button>
+                    <span class="color-dot @(_selectedColor == c.Name ? "selected" : "")"
+                          style="background:@c.Hex" title="@c.Name"
+                          @onclick="() => SelectColor(c.Name)"></span>
                 }
             </div>
             <div class="color-name">@_selectedColor</div>
@@ -77,13 +84,11 @@ else
                 {
                     var size = s;
                     var inStock = HasStock(_selectedColor!, size);
-                    <button type="button" class="size-chip @(_selectedSize == size ? "selected" : "") @(!inStock ? "out" : "")"
-                          disabled="@(!inStock)" aria-pressed="@(_selectedSize == size)" aria-label="سایز @size"
-                          @onclick="() => SelectSize(size, inStock)">@size</button>
+                    <span class="size-chip @(_selectedSize == size ? "selected" : "") @(!inStock ? "out" : "")"
+                          @onclick="() => SelectSize(size, inStock)">@size</span>
                 }
             </div>
 
-            <ProductSizeGuide ProductName="@_product.Name" ImageUrl="@_product.SizeGuideImageUrl" ProductTypeId="@(_product.ProductTypeId ?? _product.Category?.ProductTypeId)" ProductTypeName="@_product.ProductType?.Name" />
             <label class="form-label">تعداد:</label>
             <div style="display:flex; align-items:center; margin-bottom: 24px">
                 <div class="qty-box">
@@ -113,27 +118,18 @@ else
             <div class="card-box" style="margin-top: 24px; font-size:0.9rem; line-height:2">
                 <strong>توضیحات:</strong>
                 <p style="color:var(--papey-muted)">@_product.Description</p>
-                <span>🚚 ارسال با تیپاکس به سراسر ایران</span><br />
+                <span>🚚 ارسال با پست پیشتاز</span><br />
+                <span>↩️ ۷ روز ضمانت بازگشت</span><br />
                 <span>🔒 پرداخت امن زرین‌پال</span>
             </div>
         </div>
     </div>
-    <RelatedProducts @key='("related", _product.Id)' ProductId="_product.Id" />
-    <ProductReviews @key='("reviews", _product.Id)' ProductId="_product.Id" Slug="@_product.Slug" />
 }
 
-<ProductImageLightbox @ref="_imageViewer" />
 @code {
     [Parameter] public string Slug { get; set; } = "";
 
     private Product? _product;
-    private async Task SelectGalleryMedia(int index)
-    {
-        _activeMedia = index;
-        if (_media[index].Type == MediaType.Image) await OpenPicture(_media[index].Url);
-    }
-    private ProductImageLightbox? _imageViewer;
-    private Task OpenPicture(string? selected) => _imageViewer?.ShowAsync(new[] { _product!.ImageUrl }.Concat(_media.Where(m => m.Type == MediaType.Image).Select(m => m.Url)).OfType<string>(), _product.Name, selectedImage: selected) ?? Task.CompletedTask;
     private List<ProductMedia> _media = new();
     private int _activeMedia;
     private List<(string Name, string Hex)> _colors = new();
@@ -145,9 +141,8 @@ else
     private bool _added;
     private bool _isFavorite;
 
-    private decimal SelectedPrice => _product?.Variants.FirstOrDefault(v=>v.IsEnabled && v.Color==_selectedColor && v.Size==_selectedSize)?.EffectivePrice ?? _product?.Price ?? 0;
-    private int MaxQty => _product?.Variants.FirstOrDefault(v => v.Color == _selectedColor && v.Size == _selectedSize) is { } variant
-        ? ProductInventory.MaximumQuantity(variant) : 0;
+    private int MaxQty => _product?.Variants
+        .FirstOrDefault(v => v.Color == _selectedColor && v.Size == _selectedSize)?.Stock ?? 0;
     private bool CanAdd => _selectedColor is not null && _selectedSize is not null && MaxQty > 0;
 
     protected override async Task OnParametersSetAsync()
@@ -155,7 +150,6 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         _product = await db.Products
             .Include(p => p.Category)
-            .Include(p => p.ProductType)
             .Include(p => p.Variants)
             .Include(p => p.Media)
             .FirstOrDefaultAsync(p => p.Slug == Slug && p.IsActive);
@@ -169,9 +163,9 @@ else
             var activeColors = await db.Colors.Where(c => c.IsActive).OrderBy(c => c.DisplayOrder).ToListAsync();
             var activeSizes = await db.Sizes.Where(s => s.IsActive).OrderBy(s => s.DisplayOrder).ToListAsync();
 
-            // Only show colors with an enabled, available combination.
+            // Only show colors that have at least one variant with stock > 0
             var variantColors = _product.Variants
-                .Where(v => ProductInventory.CanOrder(v, 1))
+                .Where(v => v.Stock > 0)
                 .Select(v => v.Color).Distinct().ToHashSet();
             _colors = activeColors
                 .Where(c => variantColors.Contains(c.Name))
@@ -183,7 +177,7 @@ else
             // Build sizes list filtered by selected color, ordered by DB order
             _activeSizeOrder = activeSizes.Select(s => s.Name).ToList();
             _sizes = _product.Variants
-                .Where(v => v.IsEnabled && v.Color == _selectedColor && _activeSizeOrder.Contains(v.Size))
+                .Where(v => v.Color == _selectedColor)
                 .Select(v => v.Size).Distinct()
                 .OrderBy(s => _activeSizeOrder.IndexOf(s) is var idx && idx >= 0 ? idx : 999)
                 .ToList();
@@ -196,14 +190,14 @@ else
     private List<string> _activeSizeOrder = new();
 
     private bool HasStock(string? color, string size)
-        => _product?.Variants.Any(v => v.Color == color && v.Size == size && ProductInventory.CanOrder(v, 1)) ?? false;
+        => _product?.Variants.Any(v => v.Color == color && v.Size == size && v.Stock > 0) ?? false;
 
     private void SelectColor(string color)
     {
         _selectedColor = color;
         // Rebuild the size list for the newly-selected color, ordered by DB
         _sizes = _product!.Variants
-            .Where(v => v.IsEnabled && v.Color == color && _activeSizeOrder.Contains(v.Size))
+            .Where(v => v.Color == color)
             .Select(v => v.Size).Distinct()
             .OrderBy(s => _activeSizeOrder.IndexOf(s) is var idx && idx >= 0 ? idx : 999)
             .ToList();

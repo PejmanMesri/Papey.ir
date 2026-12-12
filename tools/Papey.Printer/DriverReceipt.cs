@@ -5,6 +5,7 @@ namespace Papey.Printer;
 /// <summary>Compatibility path for queues/drivers that do not accept RAW ESC/POS images.</summary>
 internal static class DriverReceipt
 {
+    internal sealed class SetupException(string message) : InvalidOperationException(message);
     private const float PrintableWidth = 72f / 25.4f * 100f;
     public static PaperSize PaperFor(int width, int height)
     {
@@ -26,13 +27,13 @@ internal static class DriverReceipt
         return Math.Max(1, Math.Min(remainingRows, (int)Math.Floor(printableArea.Height * sourceWidth / target.Width)));
     }
     public static bool Is80mmPaper(int hundredthsOfInch) => hundredthsOfInch is >= 310 and <= 320;
-    public static void Submit(string printer, ThermalReceipt receipt, bool contentHeight = false)
+    public static void Submit(string printer, ThermalReceipt receipt, bool contentHeight = false, Action? beforePrint = null)
     {
         using var stream = new MemoryStream(receipt.PreviewPng);
         using var image = new Bitmap(stream);
         using var document = new PrintDocument { DocumentName = "Papey receipt", PrintController = new StandardPrintController(), OriginAtMargins = false };
         document.PrinterSettings.PrinterName = printer;
-        if (!document.PrinterSettings.IsValid) throw new InvalidOperationException("Configured printer is not installed.");
+        if (!document.PrinterSettings.IsValid) throw new SetupException("Configured printer is not installed. Select it again in Account and printer setup.");
         document.PrinterSettings.Copies = 1;
         document.PrinterSettings.PrintToFile = false;
         document.DefaultPageSettings = document.PrinterSettings.DefaultPageSettings;
@@ -40,7 +41,7 @@ internal static class DriverReceipt
         if (contentHeight) document.DefaultPageSettings.PaperSize = PaperFor(image.Width, image.Height);
         else if (!Is80mmPaper(document.DefaultPageSettings.PaperSize.Width)) {
             var paper = document.PrinterSettings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p => Is80mmPaper(p.Width));
-            if (paper is null) throw new InvalidOperationException("Select 80 mm paper in the BIXOLON Windows printer preferences before printing.");
+            if (paper is null) throw new SetupException("The Windows driver exposes no 80 mm paper form. Check BIXOLON Printing Preferences, or use RAW ESC/POS.");
             document.DefaultPageSettings.PaperSize = paper;
         }
         var offset = 0;
@@ -58,6 +59,10 @@ internal static class DriverReceipt
             offset += rows;
             e.HasMorePages = offset < image.Height;
         };
+        var printable = document.DefaultPageSettings.PrintableArea;
+        if (printable.Width <= 0 || printable.Height <= 0)
+            throw new SetupException("The selected 80 mm paper form has no printable area. Check BIXOLON Printing Preferences, or use RAW ESC/POS.");
+        beforePrint?.Invoke();
         document.Print();
     }
 }

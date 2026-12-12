@@ -19,11 +19,10 @@ else
 {
     <div class="document-toolbar no-print">
         <a class="btn-papey btn-outline" href="/account/orders/@_order.Id">← جزئیات سفارش</a>
-        <a class="btn-papey btn-outline" href="/account/orders/@_order.Id/invoice/standard">فاکتور A4</a>
+        <a class="btn-papey btn-outline" href="/account/orders/@_order.Id/invoice">فاکتور</a>
         <a class="btn-papey btn-outline" href="/account/orders/@_order.Id/invoice/official">فاکتور رسمی</a>
         <a class="btn-papey btn-outline" href="/account/orders/@_order.Id/invoice/thermal">پرینت حرارتی</a>
         <button class="btn-papey" type="button" @onclick="Print">🖨 چاپ @_format.Label()</button>
-        @if (_format == InvoiceFormat.Thermal) { <button class="btn-papey btn-outline" @onclick="PrintCompact">چاپ با ارتفاع خودکار</button> }
     </div>
 
     @if (_format == InvoiceFormat.Thermal)
@@ -41,7 +40,7 @@ else
             <div class="thermal-divider"></div>
             <dl class="thermal-meta">
                 <div><dt>شماره سفارش</dt><dd>@PersianHelpers.ToPersianDigits(_order.OrderNumber)</dd></div>
-                <div><dt>تاریخ</dt><dd>@FaDate(_order.CreatedAt.ToLocalTime())</dd></div>
+                <div><dt>تاریخ</dt><dd>@FaDate(_order.CreatedAt)</dd></div>
                 <div><dt>گیرنده</dt><dd>@_order.CustomerName</dd></div>
                 <div><dt>شماره تماس</dt><dd>@PersianHelpers.ToPersianDigits(_order.CustomerPhone)</dd></div>
                 @if (_order.PaymentRefId is not null)
@@ -73,9 +72,6 @@ else
                 {
                     <div><dt>هزینه ارسال</dt><dd>@Money(_order.ShippingCost)</dd></div>
                 }
-                @if (_order.StoreDiscountAmount > 0) { <div><dt>تخفیف فروشگاه</dt><dd>−@Money(_order.StoreDiscountAmount)</dd></div> }
-                @if (_order.VoucherDiscountAmount > 0) { <div><dt>کد تخفیف @_order.VoucherCode</dt><dd>−@Money(_order.VoucherDiscountAmount)</dd></div> }
-                <div><dt>@OrderTax.Label(_order)</dt><dd>@Money(_order.TaxAmount)</dd></div>
                 <div class="thermal-grand"><dt>مبلغ نهایی</dt><dd>@Money(_order.GrandTotal) تومان</dd></div>
             </dl>
             <div class="thermal-payment">روش پرداخت: @PaymentMethod</div>
@@ -92,7 +88,7 @@ else
                 </div>
                 <dl>
                     <div><dt>شماره فاکتور</dt><dd>@PersianHelpers.ToPersianDigits(_order.OrderNumber)</dd></div>
-                    <div><dt>تاریخ صدور</dt><dd>@FaDate(_order.CreatedAt.ToLocalTime())</dd></div>
+                    <div><dt>تاریخ صدور</dt><dd>@FaDate(_order.CreatedAt)</dd></div>
                     <div><dt>کد پیگیری</dt><dd>@PersianHelpers.ToPersianDigits(_order.PaymentRefId ?? "—")</dd></div>
                 </dl>
             </header>
@@ -135,10 +131,10 @@ else
                                 <td>@Fa(item.Quantity)</td>
                                 <td>@Rials(item.UnitPrice)</td>
                                 <td>@Rials(item.LineTotal)</td>
-                                <td>@Rials(_lineDiscounts[index])</td>
-                                <td>@Rials(item.LineTotal-_lineDiscounts[index])</td>
-                                <td>@Rials(_lineTaxes[index])</td>
-                                <td>@Rials(item.LineTotal-_lineDiscounts[index] + _lineTaxes[index])</td>
+                                <td>@Fa(0)</td>
+                                <td>@Rials(item.LineTotal)</td>
+                                <td>@Fa(0)</td>
+                                <td>@Rials(item.LineTotal)</td>
                             </tr>
                         }
                     </tbody>
@@ -148,18 +144,16 @@ else
                             <th>@Fa(_order.Items.Sum(i => i.Quantity))</th>
                             <th>@Rials(_order.TotalAmount)</th>
                             <th>@Rials(_order.TotalAmount)</th>
-                            <th>@Rials(_order.DiscountAmount)</th>
-                            <th>@Rials(_order.TotalAmount-_order.DiscountAmount)</th>
-                            <th>@Rials(_order.TaxAmount)</th>
-                            <th>@Rials(_order.TotalAmount-_order.DiscountAmount + _order.TaxAmount)</th>
+                            <th>@Fa(0)</th>
+                            <th>@Rials(_order.TotalAmount)</th>
+                            <th>@Fa(0)</th>
+                            <th>@Rials(_order.TotalAmount)</th>
                         </tr>
                         @if (_order.ShippingCost > 0)
                         {
                             <tr><th colspan="9">هزینه حمل و نقل (ریال)</th><td>@Rials(_order.ShippingCost)</td></tr>
                         }
-                        @if (_order.DiscountAmount > 0) { <tr><th colspan="9">تخفیف فروشگاه و کد @_order.VoucherCode (ریال)</th><td>@Rials(_order.DiscountAmount)</td></tr> }
-                        <tr><th colspan="9">@OrderTax.Label(_order) (ریال)</th><td>@Rials(_order.TaxAmount)</td></tr>
-                        <tr class="official-grand"><th colspan="9">جمع نهایی (ریال)</th><td>@Rials(_order.GrandTotal)</td></tr>
+                        <tr class="official-grand"><th colspan="9">جمع نهایی با احتساب مالیات و عوارض (ریال)</th><td>@Rials(_order.GrandTotal)</td></tr>
                     </tfoot>
                 </table>
             </div>
@@ -185,7 +179,7 @@ else
                 </div>
                 <dl>
                     <div><dt>شماره سفارش</dt><dd>@PersianHelpers.ToPersianDigits(_order.OrderNumber)</dd></div>
-                    <div><dt>تاریخ</dt><dd>@FaDate(_order.CreatedAt.ToLocalTime())</dd></div>
+                    <div><dt>تاریخ</dt><dd>@FaDate(_order.CreatedAt)</dd></div>
                     <div><dt>وضعیت</dt><dd>@PersianHelpers.StatusLabel(_order.Status)</dd></div>
                 </dl>
             </header>
@@ -225,9 +219,6 @@ else
                     {
                         <div><dt>هزینه ارسال</dt><dd>@Money(_order.ShippingCost)</dd></div>
                     }
-                    @if (_order.StoreDiscountAmount > 0) { <div><dt>تخفیف فروشگاه</dt><dd>−@Money(_order.StoreDiscountAmount)</dd></div> }
-                @if (_order.VoucherDiscountAmount > 0) { <div><dt>کد تخفیف @_order.VoucherCode</dt><dd>−@Money(_order.VoucherDiscountAmount)</dd></div> }
-                <div><dt>@OrderTax.Label(_order)</dt><dd>@Money(_order.TaxAmount)</dd></div>
                     <div class="standard-grand"><dt>مبلغ قابل پرداخت</dt><dd>@Money(_order.GrandTotal)</dd></div>
                     <div><dt>روش پرداخت</dt><dd>@PaymentMethod</dd></div>
                     @if (_order.PaymentRefId is not null)
@@ -250,7 +241,7 @@ else
     .document-toolbar { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; padding: 18px; }
     .document-toolbar .btn-papey { padding: 9px 14px; font-size: .84rem; }
     .invoice-document { box-sizing: border-box; background: #fff; color: #171717; direction: rtl; font-family: 'Vazirmatn', Tahoma, sans-serif; }
-    .document-kicker { color: #79612d; font-size: .78rem; font-weight: 800; letter-spacing: .04em; }
+    .document-kicker { color: #a8894e; font-size: .78rem; font-weight: 800; letter-spacing: .04em; }
     .invoice-table-wrap { overflow-x: auto; }
 
     .standard-invoice { width: min(210mm, calc(100% - 32px)); min-height: 270mm; margin: 16px auto 40px; padding: 16mm; border-top: 6px solid #c8a96a; box-shadow: 0 12px 32px rgba(0,0,0,.10); }
@@ -296,7 +287,7 @@ else
     .official-grand th, .official-grand td { font-weight: 900; background: #e7e7e7; }
     .official-footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: .71rem; }
 
-    .thermal-receipt { width: 72mm; max-width:100%; margin: 16px auto 28px; padding: 1mm; overflow-wrap:anywhere; border: 1px solid #111; font-family: Tahoma, sans-serif; font-size: 10px; line-height: 1.7; }
+    .thermal-receipt { width: 72mm; margin: 16px auto 28px; padding: 4mm; border: 1px solid #111; font-family: Tahoma, sans-serif; font-size: 10px; line-height: 1.7; }
     .thermal-head { display: flex; flex-direction: column; align-items: center; text-align: center; }
     .thermal-head strong { font-size: 18px; }
     .thermal-head span { font-size: 10px; }
@@ -319,7 +310,7 @@ else
         .standard-invoice, .official-invoice, .thermal-receipt { margin: 0; box-shadow: none; }
         .standard-invoice { width: 100%; min-height: 0; }
         .official-invoice { width: 100%; min-height: 0; }
-        .thermal-receipt { width:72mm; margin:0 auto; padding:1mm; overflow-wrap:anywhere; }
+        .thermal-receipt { width: 72mm; }
     }
 
     @@media (max-width: 700px) {
@@ -337,10 +328,8 @@ else
     [Parameter] public int Id { get; set; }
     [Parameter] public string? Format { get; set; }
 
-    private static readonly PersianCalendar PersianCalendar = new();
     private Order? _order;
     private InvoiceFormat _format;
-    private decimal[] _lineTaxes = [], _lineDiscounts = [];
 
     private StoreProfile Store => StoreOptions.Value;
     private string PaymentMethod => _order?.Status == OrderStatus.PaymentFailed
@@ -349,14 +338,14 @@ else
 
     private string PageSizeCss => _format switch
     {
-        InvoiceFormat.Thermal => "@page { size: auto; margin: 0; }",
+        InvoiceFormat.Thermal => "@page { size: 80mm auto; margin: 4mm; }",
         InvoiceFormat.Official => "@page { size: A4 landscape; margin: 10mm; }",
         _ => "@page { size: A4 portrait; margin: 12mm; }"
     };
 
     protected override async Task OnParametersSetAsync()
     {
-        _format = string.IsNullOrWhiteSpace(Format) ? InvoiceFormat.Thermal : InvoiceFormatExtensions.Parse(Format);
+        _format = InvoiceFormatExtensions.Parse(Format);
         _order = null;
 
         if (Auth.CurrentUserId is not { } userId) return;
@@ -364,13 +353,10 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         _order = await db.Orders
             .Include(o => o.Items)
-            .FirstOrDefaultAsync(o => o.Id == Id && o.UserId == userId && o.PaidAt != null);
-        _lineTaxes = _order is null ? [] : OrderTax.Allocate(_order);
-        _lineDiscounts = _order is null ? [] : OrderTax.AllocateDiscount(_order);
+            .FirstOrDefaultAsync(o => o.Id == Id && o.UserId == userId);
     }
 
-    private Task PrintCompact() => JS.InvokeVoidAsync("papey.printThermalReceipt", true).AsTask();
-    private Task Print() => JS.InvokeVoidAsync(_format == InvoiceFormat.Thermal ? "papey.printThermalReceipt" : "print").AsTask();
+    private Task Print() => JS.InvokeVoidAsync("print").AsTask();
 
     private static string Money(decimal amount)
         => PersianHelpers.ToPersianDigits(amount.ToString("N0", CultureInfo.InvariantCulture));
@@ -380,6 +366,5 @@ else
     private static string TextOrDash(string? value)
         => string.IsNullOrWhiteSpace(value) ? "—" : PersianHelpers.ToPersianDigits(value);
 
-    private static string FaDate(DateTime date)
-        => PersianHelpers.ToPersianDigits($"{PersianCalendar.GetYear(date):0000}/{PersianCalendar.GetMonth(date):00}/{PersianCalendar.GetDayOfMonth(date):00} {date:HH:mm}");
+    private static string FaDate(DateTime date) => PersianHelpers.ToPersianDateTime(date);
 }

@@ -1,0 +1,32 @@
+@page "/rules"
+@inject StorePageTexts Pages
+
+<PageTitle>@Text("heading") | پاپی</PageTitle>
+
+<article class="rules-page">
+    <header class="rules-hero">
+        <span class="rules-kicker">PAPEY / CUSTOMER CARE</span>
+        <h1>@Text("heading")</h1>
+        <p>@Text("intro")</p>
+    </header>
+
+    <section class="rules-body" aria-label="@Text("heading")">
+        @foreach (var paragraph in Text("body").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            <p>@paragraph</p>
+        }
+    </section>
+
+    <footer class="rules-contact">
+        <span>برای پیگیری سفارش یا پرسش درباره قوانین، با پاپی در ارتباط باشید.</span>
+        <a href="@($"tel:{StorePageTexts.ContactPhone}")" dir="ltr">@PersianHelpers.ToPersianDigits(StorePageTexts.ContactPhone)</a>
+    </footer>
+</article>
+
+@code {
+    private Dictionary<string, string>? _texts;
+
+    private string Text(string key) => _texts?.GetValueOrDefault(key) ?? StorePageTexts.Rules.First(field => field.Key == key).Default;
+
+    protected override async Task OnInitializedAsync() => _texts = await Pages.ReadAsync("rules");
+}

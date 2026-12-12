@@ -162,20 +162,25 @@ app.Use(async (context, next) =>
 // Public catalog URLs must describe their real HTTP status to crawlers.
 app.Use(async (context, next) =>
 {
-    if(HttpMethods.IsGet(context.Request.Method)||HttpMethods.IsHead(context.Request.Method)) {
-        var path=context.Request.Path.Value??"/";
-        if(path=="/contact") { context.Response.Redirect("/about#contact",permanent:true); return; }
-        if(path.Length>1 && path.EndsWith('/') && !path.StartsWith("/api/") && !path.StartsWith("/_")) {
-            context.Response.Redirect(path.TrimEnd('/')+context.Request.QueryString,permanent:true);return;
+    if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+    {
+        var path = context.Request.Path.Value ?? "/";
+        if (path == "/contact") { context.Response.Redirect("/about#contact", permanent: true); return; }
+        if (path.Length > 1 && path.EndsWith('/') && !path.StartsWith("/api/") && !path.StartsWith("/_"))
+        {
+            context.Response.Redirect(path.TrimEnd('/') + context.Request.QueryString, permanent: true); return;
         }
-        var product=path.StartsWith("/product/",StringComparison.OrdinalIgnoreCase);
-        var category=path.StartsWith("/category/",StringComparison.OrdinalIgnoreCase);
-        if(product||category) {
-            var factory=context.RequestServices.GetRequiredService<IDbContextFactory<AppDbContext>>();
-            await using var db=await factory.CreateDbContextAsync(context.RequestAborted);
-            var slug=Uri.UnescapeDataString(path[(product?9:10)..]);
-            var exists=product?await db.Products.AnyAsync(p=>p.Slug==slug&&p.IsActive,context.RequestAborted):await db.Categories.AnyAsync(c=>c.Slug==slug&&c.IsActive,context.RequestAborted);
-            if(!exists) { context.Response.StatusCode=StatusCodes.Status404NotFound; return; }
+        var product = path.StartsWith("/product/", StringComparison.OrdinalIgnoreCase);
+        var category = path.StartsWith("/category/", StringComparison.OrdinalIgnoreCase);
+        if (product || category)
+        {
+            var factory = context.RequestServices.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            await using var db = await factory.CreateDbContextAsync(context.RequestAborted);
+            var slug = Uri.UnescapeDataString(path[(product ? 9 : 10)..]);
+            var exists = product
+                ? await db.Products.AnyAsync(p => p.Slug == slug && p.IsActive, context.RequestAborted)
+                : await db.Categories.AnyAsync(c => c.Slug == slug && c.IsActive, context.RequestAborted);
+            if (!exists) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
         }
     }
     await next(context);
@@ -224,7 +229,6 @@ app.MapGet("/sitemap.xml", async (StoreSeo seo) => Results.Text(await seo.Sitema
 app.MapGet("/robots.txt", (StoreSeo seo) => Results.Text(
     "User-agent: *\nDisallow: /admin\nDisallow: /account\nDisallow: /cart\nDisallow: /checkout\nDisallow: /login\nDisallow: /register\nDisallow: /search\nDisallow: /payment/\nSitemap: " + seo.Url("/sitemap.xml") + "\n", "text/plain"));
 
-
 // Cookie auth endpoints (login/register/logout via form posts)
 app.MapPost("/account/login", async (HttpContext http, [FromForm] string identifier, [FromForm] string password,
     [FromQuery] string? returnUrl, AuthService auth) =>
@@ -245,7 +249,7 @@ app.MapPost("/account/register", async ([FromForm] string username, [FromForm] s
     if (string.IsNullOrWhiteSpace(fullName) || !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^09\d{9}$"))
         return Results.Redirect("/register/password?error=invalid");
     var (user, error) = await auth.RegisterAsync(username, password, email, phone, fullName);
-    if (user is null) return Results.Redirect($"/register/password?error={error}");
+    if (user is null) return Results.Redirect($"/register?error={error}");
     await auth.SignInAsync(user);
     var target = LoginRedirect.ForUser(user, returnUrl);
     return Results.Redirect(target);

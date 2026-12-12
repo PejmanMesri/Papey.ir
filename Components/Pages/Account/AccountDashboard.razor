@@ -71,7 +71,7 @@
             <a href="/account/orders" class="account-last-order">
                 <div class="alo-main">
                     <strong>سفارش @PersianHelpers.ToPersianDigits(_lastOrder.OrderNumber)</strong>
-                    <span class="alo-date">@PersianHelpers.ToPersianDigits(_lastOrder.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd"))</span>
+                    <span class="alo-date">@PersianHelpers.ToPersianDate(_lastOrder.CreatedAt)</span>
                 </div>
                 <span class="status-chip status-@_lastOrder.Status">@PersianHelpers.StatusLabel(_lastOrder.Status)</span>
                 <div class="alo-total">@_lastOrder.GrandTotal.ToToman()</div>

@@ -114,6 +114,9 @@ internal sealed class PrinterForm : Form
         HttpRequestException http => "Server connection failed" + (http.StatusCode is { } code ? " (HTTP " + (int)code + ")" : ""),
         System.ComponentModel.Win32Exception windows => windows.Message,
         IOException io => io.Message,
+        TimeoutException timeout => timeout.Message,
+        DriverReceipt.SetupException setup => setup.Message,
+        TaskCanceledException => "The request timed out. Check the last operation in the log.",
         _ => ex.GetType().Name
     };
     private void Report(string message)
@@ -210,14 +213,16 @@ internal sealed class PrinterForm : Form
                 copy.IsHttpOnly = cookie.HttpOnly; copy.IsSecure = cookie.Secure;
                 _web.CoreWebView2.CookieManager.AddOrUpdateCookie(copy);
             }
+            Report("Opening paid order receipt");
             await Navigate(_api.Receipt(lease).AbsoluteUri);
+            Report("Receipt page loaded. Checking invoice content and fonts");
             await Ready(lease.OrderId);
+            Report("Capturing invoice for printing");
             var receipt = await CaptureReceipt();
             await PrinterHealth.EnsureReadyAsync(_settings.Printer);
             if (!leaseValid || !await _api.Action(lease, "renew")) throw new InvalidOperationException("Print lease lost before submission.");
-            Store.Write("pending.json", new Journal(lease, "Submitting"));
-            Report("Sending paid order to BIXOLON");
-            await SubmitReceipt(receipt);
+            Report("Preparing Windows print submission");
+            await SubmitReceipt(receipt, () => Store.Write("pending.json", new Journal(lease, "Submitting")));
             Store.Write("pending.json", new Journal(lease, "Submitted"));
             await PrinterHealth.EnsureReadyAsync(_settings.Printer);
             if (!await _api.Action(lease, "complete")) { Review(new(lease, "NeedsReview")); return; }
@@ -226,10 +231,14 @@ internal sealed class PrinterForm : Form
         finally { renewal.Cancel(); await renewTask; }
     }
 
-    private Task SubmitReceipt(ThermalReceipt receipt) => Task.Run(() => {
+    private Task SubmitReceipt(ThermalReceipt receipt, Action? beforePrint = null) => Task.Run(() => {
         Store.Write("render-diagnostics.json", new { version = typeof(PrinterForm).Assembly.GetName().Version?.ToString(3), mode = _settings.PrintMode, receipt.Width, receipt.Height, paperWidthMm = 80, contentWidthMm = 72, contentHeightMm = Math.Round(receipt.Height * 72d / receipt.Width, 1) });
-        if (_settings.PrintMode == "driver") DriverReceipt.Submit(_settings.Printer, receipt);
-        else RawPrinter.Submit(_settings.Printer, receipt.Commands);
+        if (_settings.PrintMode == "driver") DriverReceipt.Submit(_settings.Printer, receipt, beforePrint: beforePrint);
+        else
+        {
+            beforePrint?.Invoke();
+            RawPrinter.Submit(_settings.Printer, receipt.Commands);
+        }
     });
 
     private async Task Navigate(string uri)
@@ -240,23 +249,39 @@ internal sealed class PrinterForm : Form
         try
         {
             _web.CoreWebView2.Navigate(uri);
-            if (!await done.Task.WaitAsync(TimeSpan.FromSeconds(40))) throw new IOException("Receipt navigation failed.");
+            try
+            {
+                if (!await done.Task.WaitAsync(TimeSpan.FromSeconds(40)))
+                    throw new IOException("WebView2 could not load the receipt page.");
+            }
+            catch (TimeoutException ex)
+            {
+                _web.CoreWebView2.Stop();
+                throw new TimeoutException("Receipt navigation exceeded 40 seconds.", ex);
+            }
         }
         finally { _web.CoreWebView2.NavigationCompleted -= Finished; }
     }
 
     private async Task Ready(int orderId)
     {
+        var state = "no renderer response";
         for (var attempt = 0; attempt < 120; attempt++)
         {
             var ready = await _web.CoreWebView2.ExecuteScriptAsync($$"""
                 (() => { const r = document.querySelector('.receipt[data-print-ready="true"][data-order-id="{{orderId}}"]');
-                return !!r && document.fonts.status === 'loaded' && [...r.querySelectorAll('img')].every(i => i.complete && i.naturalWidth > 0); })()
+                if (!r) return document.querySelector('input[type=password]') ? 'sign-in page displayed' : 'expected invoice missing';
+                if (document.fonts.status !== 'loaded') return 'fonts still loading';
+                if ([...r.querySelectorAll('img')].some(i => !i.complete || i.naturalWidth === 0)) return 'invoice image unavailable';
+                return 'ready'; })()
                 """);
-            if (ready == "true") return;
+            state = JsonSerializer.Deserialize<string>(ready) ?? "no renderer response";
+            if (state == "ready") return;
+            if (state == "sign-in page displayed")
+                throw new IOException("Receipt opened a sign-in page. Reconnect through Account and printer setup.");
             await Task.Delay(250);
         }
-        throw new TimeoutException("Receipt did not become print-ready.");
+        throw new TimeoutException($"Receipt did not become print-ready: {state}.");
     }
 
     private async Task<CoreWebView2PrintSettings> PrintSettings()

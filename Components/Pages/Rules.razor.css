@@ -1,0 +1,20 @@
+.rules-page { max-width: 860px; margin: clamp(28px, 6vw, 72px) auto; }
+.rules-hero { position: relative; overflow: hidden; padding: clamp(28px, 6vw, 62px); border: 1px solid #d8cfbd; border-radius: 12px; background: radial-gradient(circle at 8% 12%, #e8ddc6 0, transparent 38%), linear-gradient(135deg, #f8f6f0, #eeeadf); }
+.rules-hero::after { position: absolute; inset: auto -8% -42% auto; width: min(320px, 56vw); aspect-ratio: 1; border: 1px solid #9a84592e; border-radius: 50%; content: ""; }
+.rules-kicker { position: relative; display: block; color: #806b45; font-size: .72rem; font-weight: 800; letter-spacing: .12em; }
+.rules-hero h1 { position: relative; max-width: 620px; margin: 14px 0; color: #27261f; font-size: clamp(1.9rem, 4vw, 3.25rem); line-height: 1.55; }
+.rules-hero p { position: relative; max-width: 640px; margin: 0; color: #4f4b40; font-size: 1rem; line-height: 2.1; }
+.rules-body { margin-top: 24px; padding: clamp(24px, 4vw, 46px); border: 1px solid #e3dccf; border-radius: 12px; background: #fffdfa; }
+.rules-body p { margin: 0; padding: 18px 0; color: #3e3b34; font-size: .96rem; line-height: 2.2; }
+.rules-body p + p { border-top: 1px solid #ece6db; }
+.rules-contact { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 18px; padding: 18px 22px; border-radius: 10px; background: #252a23; color: #f0eadc; font-size: .86rem; line-height: 1.9; }
+.rules-contact a { color: #f1d08b; font-weight: 800; text-decoration: none; }
+.rules-contact a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+    .rules-page { margin-top: 24px; margin-bottom: 44px; }
+    .rules-hero, .rules-body { border-radius: 9px; }
+    .rules-hero h1 { font-size: 1.85rem; }
+    .rules-body p { font-size: .88rem; line-height: 2.15; }
+    .rules-contact { align-items: flex-start; flex-direction: column; }
+}

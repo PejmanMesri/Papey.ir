@@ -26,17 +26,15 @@
                 <div>
                     <a class="back-link" href="/account/orders">← بازگشت به سفارش‌ها</a>
                     <h1>سفارش @PersianHelpers.ToPersianDigits(_order.OrderNumber)</h1>
-                    <p>ثبت‌شده در @FaDate(_order.CreatedAt.ToLocalTime())</p>
+                    <p>ثبت‌شده در @FaDate(_order.CreatedAt)</p>
                 </div>
                 <span class="status-chip status-@_order.Status">@PersianHelpers.StatusLabel(_order.Status)</span>
             </div>
 
             <div class="order-action-bar">
- @if (_order.PaidAt is not null) {
                 <a class="btn-papey btn-outline btn-sm" href="/account/orders/@_order.Id/invoice" target="_blank">فاکتور</a>
                 <a class="btn-papey btn-outline btn-sm" href="/account/orders/@_order.Id/invoice/official" target="_blank">فاکتور رسمی</a>
                 <a class="btn-papey btn-outline btn-sm" href="/account/orders/@_order.Id/invoice/thermal" target="_blank">پرینت حرارتی</a>
- }
                 <button class="btn-papey btn-sm" type="button" disabled="@_addingToCart" @onclick="OrderAgainAsync">
                     @(_addingToCart ? "در حال افزودن..." : "سفارش دوباره")
                 </button>
@@ -51,7 +49,7 @@
                 <h2>اطلاعات سفارش</h2>
                 <div class="order-summary-grid">
                     <div><span>شماره سفارش</span><strong>@PersianHelpers.ToPersianDigits(_order.OrderNumber)</strong></div>
-                    <div><span>تاریخ ثبت</span><strong>@FaDate(_order.CreatedAt.ToLocalTime())</strong></div>
+                    <div><span>تاریخ ثبت</span><strong>@FaDate(_order.CreatedAt)</strong></div>
                     <div><span>وضعیت</span><strong>@PersianHelpers.StatusLabel(_order.Status)</strong></div>
                     <div><span>مبلغ نهایی</span><strong>@_order.GrandTotal.ToToman()</strong></div>
                     <div><span>روش پرداخت</span><strong>@PaymentMethod</strong></div>
@@ -62,17 +60,6 @@
                 </div>
             </section>
 
-            @if (!string.IsNullOrWhiteSpace(_order.TrackingNumber))
-            {
-                <section class="card-box" style="margin-bottom:24px" aria-label="رهگیری مرسوله">
-                    <h2>رهگیری مرسوله</h2>
-                    <p>شرکت ارسال: <strong>@_order.CourierName</strong></p>
-                    <p>کد رهگیری مرسوله: <strong dir="ltr" style="user-select:all;overflow-wrap:anywhere">@_order.TrackingNumber</strong></p>
-                    @if (_order.ShippedAt is { } shippedAt) { <p>تاریخ ارسال: @FaDate(shippedAt.ToLocalTime())</p> }
-                    <small>برای پیگیری، کد بالا را در سامانه شرکت ارسال وارد کنید.</small>
-                </section>
-            }
-
             <section class="card-box order-updates-card">
                 <h2>بروزرسانی‌های سفارش</h2>
                 <ol class="order-updates">
@@ -80,7 +67,7 @@
                         <span class="order-update-dot"></span>
                         <div>
                             <strong>سفارش ثبت شد</strong>
-                            <p>@FaDate(_order.CreatedAt.ToLocalTime())</p>
+                            <p>@FaDate(_order.CreatedAt)</p>
                         </div>
                     </li>
                     @if (_order.PaidAt is not null)
@@ -89,7 +76,7 @@
                             <span class="order-update-dot"></span>
                             <div>
                                 <strong>پرداخت با موفقیت انجام شد</strong>
-                                <p>@FaDate(_order.PaidAt.Value.ToLocalTime())@(_order.PaymentRefId is null ? "" : $" | کد پیگیری: {PersianHelpers.ToPersianDigits(_order.PaymentRefId)}")</p>
+                                <p>@FaDate(_order.PaidAt.Value)@(_order.PaymentRefId is null ? "" : $" | کد پیگیری: {PersianHelpers.ToPersianDigits(_order.PaymentRefId)}")</p>
                             </div>
                         </li>
                     }
@@ -115,10 +102,7 @@
                             @foreach (var item in _order.Items)
                             {
                                 <tr>
-                                    <td data-label="محصول"><strong>@item.ProductName</strong>
-                                        @if (_order.PaidAt is not null && _order.Status is not (OrderStatus.Cancelled or OrderStatus.PaymentFailed) && item.Product is { IsActive: true })
-                                        { <br /><a href="/product/@item.Product.Slug#reviews" style="font-size:.8rem;text-decoration:underline">ثبت نظر درباره این خرید</a> }
-                                    </td>
+                                    <td data-label="محصول"><strong>@item.ProductName</strong></td>
                                     <td data-label="رنگ">@item.Color</td>
                                     <td data-label="سایز">@item.Size</td>
                                     <td data-label="قیمت واحد">@item.UnitPrice.ToToman()</td>
@@ -133,8 +117,6 @@
                             {
                                 <tr><th colspan="5">هزینه ارسال</th><td>@_order.ShippingCost.ToToman()</td></tr>
                             }
-                            @if (_order.DiscountAmount > 0) { <tr><th colspan="5">تخفیف فروشگاه و کد @_order.VoucherCode</th><td>−@_order.DiscountAmount.ToToman()</td></tr> }
-                            <tr><th colspan="5">@OrderTax.Label(_order)</th><td>@_order.TaxAmount.ToToman()</td></tr>
                             <tr class="order-grand-total"><th colspan="5">مبلغ نهایی</th><td>@_order.GrandTotal.ToToman()</td></tr>
                         </tfoot>
                     </table>
@@ -192,7 +174,7 @@
 
         await using var db = await DbFactory.CreateDbContextAsync();
         _order = await db.Orders
-            .Include(o => o.Items).ThenInclude(i => i.Product)
+            .Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == Id && o.UserId == userId);
     }
 
@@ -228,6 +210,5 @@
 
     private static string Fa(int value) => PersianHelpers.ToPersianDigits(value.ToString());
 
-    private static string FaDate(DateTime value)
-        => PersianHelpers.ToPersianDigits(value.ToString("yyyy/MM/dd HH:mm"));
+    private static string FaDate(DateTime value) => PersianHelpers.ToPersianDateTime(value);
 }
