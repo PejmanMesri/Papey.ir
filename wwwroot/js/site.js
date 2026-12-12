@@ -108,6 +108,19 @@
         read: function () { try { return localStorage.getItem('papey.product-view') === 'compact'; } catch (_) { return false; } },
         write: function (compact) { try { localStorage.setItem('papey.product-view', compact ? 'compact' : 'normal'); } catch (_) { } }
     };
+    window.papey.catalogPageSize = {
+        read: function () {
+            try {
+                var value = Number(localStorage.getItem('papey.catalog-page-size'));
+                return value === 50 || value === 100 ? value : 20;
+            } catch (_) { return 20; }
+        },
+        write: function (size) {
+            try {
+                localStorage.setItem('papey.catalog-page-size', size === 50 || size === 100 ? String(size) : '20');
+            } catch (_) { }
+        }
+    };
     window.papey.openOrderInvoiceOnce = function (orderId, url) {
         try {
             var key = 'papey:invoice-opened:' + orderId;

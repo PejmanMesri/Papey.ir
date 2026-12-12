@@ -2,6 +2,7 @@
 @using Microsoft.EntityFrameworkCore
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <div class="catalog-page">
     @if (_activeCategory is not null)
@@ -64,8 +65,8 @@
             <div class="filter-group">
                 <label>بازه قیمت (تومان)</label>
                 <div class="price-filter-inputs">
-                    <input class="form-input" type="number" min="0" placeholder="از" @bind="_minPrice" />
-                    <input class="form-input" type="number" min="0" placeholder="تا" @bind="_maxPrice" />
+                    <input class="form-input" type="number" min="0" placeholder="از" @bind="_minPrice" @bind:after="ResetPage" />
+                    <input class="form-input" type="number" min="0" placeholder="تا" @bind="_maxPrice" @bind:after="ResetPage" />
                 </div>
             </div>
 
@@ -76,7 +77,7 @@
                 <p><strong>@PersianHelpers.ToPersianDigits(FilteredProducts.Count.ToString())</strong> محصول</p>
                 <label>
                     <span>مرتب‌سازی:</span>
-                    <select class="form-input" @bind="_sort">
+                    <select class="form-input" @bind="_sort" @bind:after="ResetPage">
                         <option value="newest">جدیدترین</option>
                         <option value="price-asc">ارزان‌ترین</option>
                         <option value="price-desc">گران‌ترین</option>
@@ -85,7 +86,26 @@
                     </select>
                 </label>
             </div>
-            <ProductGrid Products="FilteredProducts" />
+            <div class="catalog-page-options">
+                <label>
+                    <span>تعداد در هر صفحه:</span>
+                    <select class="form-input" value="@_pageSize" @onchange="ChangePageSize">
+                        <option value="20">۲۰</option>
+                        <option value="50">۵۰</option>
+                        <option value="100">۱۰۰</option>
+                    </select>
+                </label>
+                <small>انتخاب شما در این مرورگر ذخیره می‌شود.</small>
+            </div>
+            <ProductGrid Products="PagedProducts" />
+            @if (TotalPages > 1)
+            {
+                <nav class="catalog-pagination" aria-label="صفحه‌بندی محصولات">
+                    <button class="btn-papey btn-outline btn-sm" type="button" disabled="@(CurrentPage == 0)" @onclick="() => ChangePage(-1)">قبلی</button>
+                    <span>صفحه @PersianHelpers.ToPersianDigits((CurrentPage + 1).ToString()) از @PersianHelpers.ToPersianDigits(TotalPages.ToString())</span>
+                    <button class="btn-papey btn-outline btn-sm" type="button" disabled="@(CurrentPage >= TotalPages - 1)" @onclick="() => ChangePage(1)">بعدی</button>
+                </nav>
+            }
         </section>
     </div>
 </div>
@@ -108,6 +128,8 @@
     private decimal? _minPrice;
     private decimal? _maxPrice;
     private string _sort = "newest";
+    private int _page;
+    private int _pageSize = 20;
 
     private ProductTypeEntity? SelectedProductType => _selectedProductTypeId is { } typeId
         ? _productTypes.FirstOrDefault(type => type.Id == typeId)
@@ -142,6 +164,13 @@
         }
     }
 
+    private int TotalPages => Math.Max(1, (FilteredProducts.Count + _pageSize - 1) / _pageSize);
+    private int CurrentPage => Math.Min(_page, TotalPages - 1);
+    private List<Product> PagedProducts => FilteredProducts
+        .Skip(CurrentPage * _pageSize)
+        .Take(_pageSize)
+        .ToList();
+
     protected override async Task OnParametersSetAsync()
     {
         if (_hasLoaded && string.Equals(_loadedCategorySlug, CategorySlug, StringComparison.OrdinalIgnoreCase) && _loadedProductTypeId == ProductTypeId) return;
@@ -160,6 +189,7 @@
         _products = await db.Products
             .Where(product => product.IsActive && product.Category.IsActive)
             .Include(product => product.Category)
+            .Include(product => product.Media)
             .Include(product => product.Variants)
             .Include(product => product.ProductCategories)
                 .ThenInclude(link => link.Category)
@@ -185,6 +215,22 @@
         _hasLoaded = true;
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            var saved = await JS.InvokeAsync<int>("papey.catalogPageSize.read");
+            if (saved is 20 or 50 or 100 && saved != _pageSize)
+            {
+                _pageSize = saved;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (JSException) { }
+    }
+
     private void NavigateToProductType(ProductTypeEntity type)
         => Nav.NavigateTo($"/products?type={type.Id}");
 
@@ -205,7 +251,21 @@
         _minPrice = null;
         _maxPrice = null;
         _sort = "newest";
+        _page = 0;
     }
+
+    private async Task ChangePageSize(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var size) || size is not (20 or 50 or 100)) return;
+
+        _pageSize = size;
+        _page = 0;
+        try { await JS.InvokeVoidAsync("papey.catalogPageSize.write", size); }
+        catch (JSException) { }
+    }
+
+    private void ResetPage() => _page = 0;
+    private void ChangePage(int delta) => _page = Math.Clamp(CurrentPage + delta, 0, TotalPages - 1);
 
     private static string GetClothingTypeClass(ProductTypeEntity type)
         => type.Name == "هودی" ? "is-hoodie" : "is-tshirt";
