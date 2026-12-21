@@ -1205,6 +1205,9 @@ namespace Papey.Migrations
                     b.Property<decimal>("MaxReduction")
                         .HasColumnType("numeric(18,0)");
 
+                    b.Property<decimal?>("FixedAmount")
+                        .HasColumnType("numeric(18,0)");
+
                     b.Property<int>("Percent")
                         .HasColumnType("integer");
 

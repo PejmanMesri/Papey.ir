@@ -5,7 +5,7 @@ public class Voucher {
  public int Id {get;set;}
  [MaxLength(40)] public string Code {get;set;}="";
  public int Percent {get;set;}
- [Column(TypeName="numeric(18,0)")] public decimal FixedAmount {get;set;}
+ [Column(TypeName="numeric(18,0)")] public decimal? FixedAmount {get;set;}
  [Column(TypeName="numeric(18,0)")] public decimal MaxReduction {get;set;}
  public DateTime ExpiresAt {get;set;}
  public int UseLimit {get;set;}

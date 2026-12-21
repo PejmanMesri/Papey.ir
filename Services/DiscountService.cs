@@ -12,7 +12,7 @@ public sealed class DiscountService(IDbContextFactory<AppDbContext> factory) {
  public static DiscountQuote Calculate(decimal subtotal,int storePercent,Voucher? voucher=null,string? error=null) {
   var store=PercentOff(subtotal,storePercent);
   var eligibleSubtotal=Math.Max(0,subtotal-store);
-  var amount=voucher is null?0:voucher.FixedAmount>0?Math.Min(eligibleSubtotal,voucher.FixedAmount):Math.Min(voucher.MaxReduction,PercentOff(eligibleSubtotal,voucher.Percent));
+  var amount=voucher is null?0:voucher.FixedAmount is >0?Math.Min(eligibleSubtotal,voucher.FixedAmount.Value):Math.Min(voucher.MaxReduction,PercentOff(eligibleSubtotal,voucher.Percent));
   return new(storePercent,store,voucher?.Code,voucher?.Percent??0,amount,error);
  }
  public async Task<DiscountQuote> QuoteAsync(decimal subtotal,string? code,int? uid) {
@@ -35,8 +35,8 @@ public sealed class DiscountService(IDbContextFactory<AppDbContext> factory) {
   var user=await db.Users.FindAsync(uid);if(!AccountAccess.Valid(principal!,user,true)||!user!.CanManageStore)return "دسترسی ندارید.";
   draft.Code=Normalize(draft.Code);
   if(!System.Text.RegularExpressions.Regex.IsMatch(draft.Code,@"^[A-Z0-9_-]{3,40}$"))return "کد باید ۳ تا ۴۰ حرف انگلیسی، عدد، خط تیره یا زیرخط باشد.";
-  var fixedAmount=draft.FixedAmount>0;
-  if(fixedAmount ? draft.FixedAmount!=decimal.Truncate(draft.FixedAmount) : draft.Percent<1||draft.Percent>(user.IsAdmin?100:30))return fixedAmount?"مبلغ تخفیف را به تومان کامل وارد کنید.":user.IsAdmin?"درصد بین ۱ تا ۱۰۰ باشد.":"فروشنده حداکثر ۳۰٪ تخفیف می‌تواند تعریف کند.";
+  var fixedAmount=draft.FixedAmount is >0;
+  if(fixedAmount ? draft.FixedAmount!.Value!=decimal.Truncate(draft.FixedAmount.Value) : draft.Percent<1||draft.Percent>(user.IsAdmin?100:30))return fixedAmount?"مبلغ تخفیف را به تومان کامل وارد کنید.":user.IsAdmin?"درصد بین ۱ تا ۱۰۰ باشد.":"فروشنده حداکثر ۳۰٪ تخفیف می‌تواند تعریف کند.";
   if((!fixedAmount&&(draft.MaxReduction<1||draft.MaxReduction!=decimal.Truncate(draft.MaxReduction)))||draft.UseLimit<1||draft.ExpiresAt<=DateTime.UtcNow)return "مبلغ تخفیف، تعداد استفاده و تاریخ آینده را وارد کنید.";
   if(await db.Vouchers.AnyAsync(v=>v.Code==draft.Code))return "این کد قبلاً تعریف شده است.";
   draft.Id=0;draft.CreatedByUserId=uid;draft.CreatedAt=DateTime.UtcNow;db.Vouchers.Add(draft);
