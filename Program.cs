@@ -113,6 +113,7 @@ builder.Services.AddHostedService<OrderAdminSmsWorker>();
 builder.Services.AddScoped<ShippingSmsQueue>();
 builder.Services.AddHostedService<ShippingSmsWorker>();
 builder.Services.AddSingleton<ZarinpalService>();
+builder.Services.AddHttpClient<ParsianService>(client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHostedService<PendingOrderExpiryService>();
 
 builder.Services.AddRazorComponents()
@@ -373,5 +374,17 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapStaticAssets();
+
+app.MapPost(ParsianService.CallbackPath, async (HttpRequest request) =>
+{
+    if (!request.HasFormContentType) return Results.BadRequest();
+    var form = await request.ReadFormAsync();
+    if (!ParsianService.TryToken(form["Token"], out var token) || !short.TryParse(form["status"], out var status))
+        return Results.Redirect("/admin/payment-tests/return");
+
+    return Results.Redirect(FormattableString.Invariant($"/admin/payment-tests/return?Token={token}&Status={status}"));
+}).DisableAntiforgery();
+
+PaymentTestEndpoints.Map(app);
 
 app.Run();

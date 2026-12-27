@@ -57,7 +57,7 @@ public class ZarinpalService
         else if (Data(root, out _, out var dataCode)) code = dataCode;
         return code is int number ? $"زرین‌پال {operation} را نپذیرفت (کد {number})." : "پاسخ درگاه پرداخت معتبر نیست؛ دوباره تلاش کنید.";
     }
-    public async Task<PaymentRequestResult> RequestPaymentAsync(long amountRials, string description, string? mobile = null, string? email = null)
+    public async Task<PaymentRequestResult> RequestPaymentAsync(long amountRials, string description, string? mobile = null, string? email = null, string? callbackUrl = null)
     {
         if (!IsConfigured) return new(false, null, null, "درگاه پرداخت هنوز فعال نشده است. با پشتیبانی تماس بگیرید.");
         if (amountRials <= 0 || string.IsNullOrWhiteSpace(description)) return new(false, null, null, "مبلغ یا مشخصات پرداخت معتبر نیست.");
@@ -66,7 +66,7 @@ public class ZarinpalService
             var metadata = new Dictionary<string, string>();
             if (SmsService.NormalizePhone(mobile) is string normalized) metadata["mobile"] = normalized;
             if (!string.IsNullOrWhiteSpace(email)) metadata["email"] = email;
-            var payload = new { merchant_id = _opt.MerchantId, amount = amountRials, currency = "IRR", callback_url = _opt.CallbackUrl, description, metadata };
+            var payload = new { merchant_id = _opt.MerchantId, amount = amountRials, currency = "IRR", callback_url = callbackUrl ?? _opt.CallbackUrl, description, metadata };
             using var res = await _http.PostAsync(GatewayBase + "/pg/v4/payment/request.json", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             if (res.IsSuccessStatusCode && Data(doc.RootElement, out var data, out var code) && code == 100

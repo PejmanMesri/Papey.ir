@@ -4,10 +4,10 @@
 
 <details class="card-box" style="margin-bottom:20px">
     <summary><strong>تنظیم گروهی موجودی</strong></summary>
-    <p>نوع محصول، دسته‌بندی اختیاری، رنگ و سایز را انتخاب کنید. حالت پیش‌فرض دسته‌بندی «همه دسته‌بندی‌ها» است.</p>
+    <p>نوع محصول، دسته‌بندی اختیاری، رنگ و سایز را انتخاب کنید. نوع محصول و دسته‌بندی پیش‌فرض «همه» است.</p>
     <form @onsubmit="Apply" @onsubmit:preventDefault>
         <fieldset class="form-grid" disabled="@_busy">
-            <label>نوع محصول<select class="form-input" @bind="_type" @bind:after="TypeChanged"><option value="0">انتخاب کنید</option>
+            <label>نوع محصول<select class="form-input" @bind="_type" @bind:after="TypeChanged"><option value="0">همهٔ انواع محصول</option>
                 @foreach (var item in _types) { <option value="@item.Id">@item.Name</option> }
             </select></label>
             <label>دسته‌بندی<select class="form-input" @bind="_category" disabled="@(_type == 0)"><option value="0">همه دسته‌بندی‌ها</option>
@@ -29,7 +29,7 @@
                 <label>تعداد برای هر محصول<input class="form-input" type="number" min="1" required @bind="_quantity" /></label>
             }
         </fieldset>
-        <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(_busy || _type == 0 || _color == 0 || _size == 0)">اعمال موجودی</button></div>
+        <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(_busy || _color == 0 || _size == 0)">اعمال موجودی</button></div>
         @if (_message is not null) { <p role="status">@_message</p> }
     </form>
 </details>
@@ -55,15 +55,20 @@
 
     private async Task Apply()
     {
-        if (_busy || _type == 0 || _color == 0 || _size == 0) return;
+        if (_busy || _color == 0 || _size == 0) return;
         _busy = true;
         _message = null;
         try
         {
-            var scope = _category == 0 ? "همه دسته‌بندی‌های نوع انتخاب‌شده" : "دسته‌بندی انتخاب‌شده";
-            if (!await JS.InvokeAsync<bool>("confirm", $"موجودی این ترکیب برای {scope} تغییر کند؟")) return;
+            var scope = _type == 0
+                ? "همهٔ محصولات"
+                : _category == 0
+                    ? $"محصولات نوع «{_types.Single(t => t.Id == _type).Name}»"
+                    : $"محصولات دستهٔ «{_categories.Single(c => c.Id == _category).Name}» از نوع «{_types.Single(t => t.Id == _type).Name}»";
+            if (!await JS.InvokeAsync<bool>("confirm", $"موجودی رنگ و سایز انتخاب‌شده برای {scope} تغییر کند؟")) return;
             await using var db = await DbFactory.CreateDbContextAsync();
-            var count = await BulkInventory.ApplyAsync(db, _type, _category == 0 ? null : _category, _color, _size, _mode, _quantity);
+            var count = await BulkInventory.ApplyAsync(db, _type == 0 ? null : _type, _category == 0 ? null : _category,
+                _color, _size, _mode, _quantity);
             _message = count == 0 ? "محصولی برای تغییر پیدا نشد." :
                 $"موجودی {PersianHelpers.ToPersianDigits(count.ToString())} محصول به‌روزرسانی شد.";
         }
