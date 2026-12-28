@@ -8,11 +8,15 @@ using System.Text.RegularExpressions;
 namespace Papey.Services;
 
 public sealed record DigiPayVerifyResult(bool Success, string? TrackingCode, string? Error);
+public sealed record DigiPayBasketItem(string ProductCode, int Count = 1, string? Brand = null, string? CategoryId = null);
 
 public sealed class DigiPayService
 {
     private const string BaseUrl = "https://api.mydigipay.com/digipay/api";
     public const string CallbackPath = "/payment/digipay/callback";
+    public const string ReturnPath = "/payment/digipay/return";
+    public const string CheckoutAuthorityPrefix = "digipay:";
+    public static string CheckoutAuthority(string providerId) => CheckoutAuthorityPrefix + providerId;
     private const int VerifyMaxRetries = 4;
     private const int VerifyRetryDelaySeconds = 3;
     private static readonly TimeSpan TokenSafetyMargin = TimeSpan.FromMinutes(1);
@@ -47,13 +51,19 @@ public sealed class DigiPayService
 
     public bool IsConfigured { get; }
 
+    public Task<PaymentRequestResult> RequestAsync(long amountRials, string cellNumber, string providerId, string callbackUrl,
+        string productCode, string? brand = null, string? categoryId = null) =>
+        RequestAsync(amountRials, cellNumber, providerId, callbackUrl,
+            new[] { new DigiPayBasketItem(productCode, 1, brand, categoryId) });
+
     public async Task<PaymentRequestResult> RequestAsync(long amountRials, string cellNumber, string providerId, string callbackUrl,
-        string productCode, string? brand = null, string? categoryId = null)
+        IReadOnlyList<DigiPayBasketItem> items)
     {
         if (!IsConfigured)
             return new(false, null, null, "درگاه دیجی‌پی پیکربندی نشده است.");
         if (amountRials < 1000 || !Regex.IsMatch(cellNumber, @"^09[0-9]{9}$") || string.IsNullOrWhiteSpace(providerId)
-            || providerId.Length > 100 || string.IsNullOrWhiteSpace(productCode)
+            || providerId.Length > 100 || items is null || items.Count == 0
+            || items.Any(item => string.IsNullOrWhiteSpace(item.ProductCode) || item.Count <= 0)
             || !Uri.TryCreate(callbackUrl, UriKind.Absolute, out var callbackUri) || callbackUri.Scheme != Uri.UriSchemeHttps)
             return new(false, null, null, "مشخصات درخواست پرداخت دیجی‌پی معتبر نیست.");
 
@@ -66,19 +76,16 @@ public sealed class DigiPayService
             basketDetailsDto = new
             {
                 basketId = providerId.Length <= 30 ? providerId : providerId[..30],
-                items = new[]
+                items = items.Select(item => new
                 {
-                    new
-                    {
-                        sellerId = 1,
-                        supplierId = 1,
-                        productCode,
-                        brand = brand ?? string.Empty,
-                        productType = 1,
-                        count = 1,
-                        categoryId = string.IsNullOrWhiteSpace(categoryId) ? "0" : categoryId
-                    }
-                }
+                    sellerId = 1,
+                    supplierId = 1,
+                    productCode = item.ProductCode,
+                    brand = item.Brand ?? string.Empty,
+                    productType = 1,
+                    count = item.Count,
+                    categoryId = string.IsNullOrWhiteSpace(item.CategoryId) ? "0" : item.CategoryId
+                }).ToArray()
             }
         };
 

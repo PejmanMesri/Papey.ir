@@ -834,6 +834,22 @@ button, input, select, textarea { font-family: inherit; }
 .home-help .faq-body a { text-decoration: underline; }
 .catalog-results, .admin-main, .checkout-layout > *, .form-grid > *, .admin-form-grid > * { min-width: 0; }
 .checkout-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; margin-bottom: 48px; }
+.payment-method-fieldset { border: 0; padding: 0; margin: 18px 0 16px; min-width: 0; }
+.payment-method-fieldset legend { padding: 0; margin-bottom: 8px; }
+.payment-method-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.payment-method-option { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--papey-border); border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.payment-method-option:hover { border-color: #b8b8b8; }
+.payment-method-option.is-selected { border-color: var(--papey-dark); background: #fafafa; box-shadow: 0 0 0 1px var(--papey-dark); }
+.payment-method-option input[type=radio] { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--papey-dark); }
+.payment-method-mark { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--papey-light); color: var(--papey-dark); font-size: .95rem; font-weight: 900; }
+.payment-method-option.is-selected .payment-method-mark { background: var(--papey-dark); color: #fff; }
+.payment-method-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.payment-method-copy strong { font-size: .9rem; line-height: 1.4; }
+.payment-method-copy small { color: var(--papey-muted); font-size: .75rem; line-height: 1.5; }
+@media (max-width: 640px) {
+    .payment-method-options { grid-template-columns: 1fr; }
+    .payment-method-option { min-height: 64px; }
+}
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .admin-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
 .admin-side { flex-shrink: 0; }

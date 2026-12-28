@@ -1,10 +1,13 @@
 @page "/checkout"
 @attribute [Authorize]
 @rendermode InteractiveServer
+@using System.Globalization
 @inject CartService Cart
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject AuthService Auth
 @inject ZarinpalService Zarinpal
+@inject DigiPayService DigiPay
+@inject IConfiguration Configuration
 @inject NavigationManager Nav
 @inject OrderAdminSmsQueue AdminSms
 @inject TaxSettingsService TaxSettings
@@ -75,12 +78,37 @@ else
                     <InputText class="form-input" @bind-Value="_model.PostalCode" />
                 </div>
                 <p style="font-size:0.8rem; color:var(--papey-muted)">📌 این آدرس به‌طور خودکار در حساب کاربری شما ذخیره می‌شود.</p>
+                <fieldset class="payment-method-fieldset">
+                    <legend class="form-label">روش پرداخت</legend>
+                    <div class="payment-method-options" role="radiogroup" aria-label="روش پرداخت">
+                        <label class="payment-method-option @(_paymentMethod == PaymentMethods.Zarinpal ? "is-selected" : "")">
+                            <input type="radio" name="paymentMethod" value="@PaymentMethods.Zarinpal"
+                                   checked="@(_paymentMethod == PaymentMethods.Zarinpal)"
+                                   @onchange="OnPaymentMethodChanged" />
+                            <span class="payment-method-mark" aria-hidden="true">ز</span>
+                            <span class="payment-method-copy">
+                                <strong>@PaymentMethods.Label(PaymentMethods.Zarinpal)</strong>
+                                <small>پرداخت آنلاین امن با کارت‌های عضو شتاب</small>
+                            </span>
+                        </label>
+                        <label class="payment-method-option @(_paymentMethod == PaymentMethods.DigiPay ? "is-selected" : "")">
+                            <input type="radio" name="paymentMethod" value="@PaymentMethods.DigiPay"
+                                   checked="@(_paymentMethod == PaymentMethods.DigiPay)"
+                                   @onchange="OnPaymentMethodChanged" />
+                            <span class="payment-method-mark" aria-hidden="true">د</span>
+                            <span class="payment-method-copy">
+                                <strong>@PaymentMethods.Label(PaymentMethods.DigiPay)</strong>
+                                <small>پرداخت قسطی و اعتباری با دیجی‌پی</small>
+                            </span>
+                        </label>
+                    </div>
+                </fieldset>
                 @if (_error is not null)
                 {
                     <div class="alert-papey alert-danger">@_error</div>
                 }
                 <button class="btn-papey" style="width:100%" disabled="@_processing">
-                    @(_processing ? "در حال اتصال به درگاه..." : "💳 پرداخت با زرین‌پال")
+                    @(_processing ? "در حال اتصال به درگاه..." : _paymentMethod == PaymentMethods.DigiPay ? "پرداخت قسطی با دیجی‌پی" : "پرداخت با زرین‌پال")
                 </button>
             </EditForm>
         </div>
@@ -116,6 +144,7 @@ else
     private List<Address> _savedAddresses = new();
     private string? _error;
     private bool _processing;
+    private string _paymentMethod = PaymentMethods.Zarinpal;
     // Shipping is pay-on-delivery via Tipax — charged by the courier, not the shop
     private decimal _shipping => 0;
     private DiscountQuote _discount = new(0,0,null,0,0);
@@ -142,6 +171,8 @@ else
     protected override async Task OnInitializedAsync()
     {
         await Cart.LoadAsync();
+        if (!Zarinpal.IsConfigured && DigiPay.IsConfigured && PaymentTestEndpoints.DigiPayCallback(Configuration) is not null)
+            _paymentMethod = PaymentMethods.DigiPay;
         _taxEnabled = await TaxSettings.ReadAsync();
         _discount=await Discounts.QuoteAsync(Cart.Total,Cart.VoucherCode,Auth.CurrentUserId);
         if (Auth.CurrentUserId is { } uid)
@@ -166,6 +197,14 @@ else
             var a = _savedAddresses.FirstOrDefault(x => x.Id == id);
             if (a is not null) FillFrom(a);
         }
+    }
+
+    private void OnPaymentMethodChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (value == PaymentMethods.DigiPay) _paymentMethod = PaymentMethods.DigiPay;
+        else if (value == PaymentMethods.Zarinpal) _paymentMethod = PaymentMethods.Zarinpal;
+        _error = null;
     }
 
     private void FillFrom(Address a)
@@ -199,11 +238,25 @@ else
             return;
         }
         _model.CustomerName = _model.CustomerName.Trim();
+        var selectedPaymentMethod = _paymentMethod == PaymentMethods.DigiPay ? PaymentMethods.DigiPay : PaymentMethods.Zarinpal;
+        var digiPayCallbackUrl = selectedPaymentMethod == PaymentMethods.DigiPay
+            ? PaymentTestEndpoints.DigiPayCallback(Configuration) : null;
+        var digiPayCellNumber = selectedPaymentMethod == PaymentMethods.DigiPay
+            ? SmsService.NormalizePhone(_model.CustomerPhone) : null;
         var acceptedTaxEnabled = _taxEnabled;
         _processing = true; _error = null;
         try
         {
-            if (!Zarinpal.IsConfigured) { _error = "درگاه پرداخت هنوز فعال نشده است. با پشتیبانی تماس بگیرید."; _processing = false; return; }
+            if (selectedPaymentMethod == PaymentMethods.Zarinpal)
+            {
+                if (!Zarinpal.IsConfigured) { _error = "درگاه پرداخت هنوز فعال نشده است. با پشتیبانی تماس بگیرید."; _processing = false; return; }
+            }
+            else
+            {
+                if (!DigiPay.IsConfigured) { _error = "درگاه پرداخت قسطی دیجی‌پی هنوز فعال نشده است. با پشتیبانی تماس بگیرید."; _processing = false; return; }
+                if (digiPayCallbackUrl is null) { _error = "آدرس بازگشت HTTPS درگاه دیجی‌پی تنظیم نشده است. با پشتیبانی تماس بگیرید."; _processing = false; return; }
+                if (digiPayCellNumber is null) { _error = "شماره موبایل برای پرداخت قسطی دیجی‌پی معتبر نیست."; _processing = false; return; }
+            }
             if (Cart.Items.Count == 0 || Auth.CurrentUserId is null) { _error = "سبد خرید یا نشست شما معتبر نیست؛ صفحه را تازه کنید."; _processing = false; return; }
             await using var db = await DbFactory.CreateDbContextAsync();
 
@@ -236,7 +289,7 @@ else
                 ShippingCost = _shipping,
                 GrandTotal = _grand,
                 Status = OrderStatus.Pending,
-                PaymentMethod = PaymentMethods.Zarinpal
+                PaymentMethod = selectedPaymentMethod
             };
             foreach (var item in Cart.Items.OrderBy(i => i.ProductId).ThenBy(i => i.ProductVariantId))
             {
@@ -296,11 +349,37 @@ else
             await transaction.CommitAsync();
             if(order.PaidAt is not null) { await Cart.ClearAsync(); Nav.NavigateTo($"/account/orders/{order.Id}"); return; }
 
-            // Request from the configured gateway, explicitly in rials.
-            var pay = await Zarinpal.RequestPaymentAsync(
-                ZarinpalService.ToRials(order.GrandTotal),
-                $"سفارش {order.OrderNumber} فروشگاه پاپی",
-                order.CustomerPhone);
+            // Request from the selected gateway, explicitly in rials.
+            PaymentRequestResult pay;
+            if (selectedPaymentMethod == PaymentMethods.DigiPay)
+            {
+                var variantIds = order.Items.Select(i => i.ProductVariantId).Distinct().ToArray();
+                var categoryIds = await db.ProductVariants.AsNoTracking()
+                    .Where(v => variantIds.Contains(v.Id))
+                    .Select(v => new { v.Id, v.Product.CategoryId })
+                    .ToDictionaryAsync(v => v.Id, v => v.CategoryId);
+                var basketItems = order.Items.Select(item => new DigiPayBasketItem(
+                    item.ProductVariantId.ToString(CultureInfo.InvariantCulture),
+                    Count: item.Quantity,
+                    CategoryId: categoryIds.TryGetValue(item.ProductVariantId, out var categoryId)
+                        ? categoryId.ToString(CultureInfo.InvariantCulture)
+                        : null)).ToList();
+                // Use an unguessable merchant reference so the public return URL cannot expose order data.
+                var digiPayProviderId = $"{order.OrderNumber}-{Guid.NewGuid():N}";
+                pay = await DigiPay.RequestAsync(
+                    ZarinpalService.ToRials(order.GrandTotal),
+                    digiPayCellNumber!,
+                    digiPayProviderId,
+                    digiPayCallbackUrl!,
+                    basketItems);
+            }
+            else
+            {
+                pay = await Zarinpal.RequestPaymentAsync(
+                    ZarinpalService.ToRials(order.GrandTotal),
+                    $"سفارش {order.OrderNumber} فروشگاه پاپی",
+                    order.CustomerPhone);
+            }
 
             if (!pay.Success)
             {
@@ -311,7 +390,9 @@ else
                 return;
             }
 
-            order.PaymentAuthority = pay.Authority;
+            order.PaymentAuthority = selectedPaymentMethod == PaymentMethods.DigiPay
+                ? DigiPayService.CheckoutAuthority(pay.Authority!)
+                : pay.Authority;
             await db.SaveChangesAsync();
 
             Nav.NavigateTo(pay.PaymentUrl!, forceLoad: true);

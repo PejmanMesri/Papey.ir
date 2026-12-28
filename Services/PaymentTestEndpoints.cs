@@ -34,7 +34,8 @@ public static class PaymentTestEndpoints
 
     public static void Map(WebApplication app)
     {
-        app.MapMethods(DigiPayService.CallbackPath, new[] { HttpMethods.Get, HttpMethods.Post }, async (HttpRequest request) =>
+        app.MapMethods(DigiPayService.CallbackPath, new[] { HttpMethods.Get, HttpMethods.Post }, async (HttpRequest request,
+            IDbContextFactory<AppDbContext> factory) =>
         {
             var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
             if (HttpMethods.IsGet(request.Method))
@@ -76,7 +77,18 @@ public static class PaymentTestEndpoints
 
             var query = fields.Where(pair => !string.IsNullOrWhiteSpace(pair.Value))
                 .ToDictionary(pair => pair.Key, pair => (string?)pair.Value);
-            return Results.Redirect(QueryHelpers.AddQueryString(Return, query));
+            var providerId = fields.TryGetValue("providerId", out var rawProviderId) ? rawProviderId?.Trim() : null;
+            var isCheckout = false;
+            if (!string.IsNullOrWhiteSpace(providerId) && !providerId.StartsWith("PT-", StringComparison.Ordinal))
+            {
+                await using var db = await factory.CreateDbContextAsync();
+                var authority = DigiPayService.CheckoutAuthority(providerId);
+                isCheckout = await db.Orders.AsNoTracking().AnyAsync(o =>
+                    o.PaymentMethod == PaymentMethods.DigiPay
+                    && o.PaymentAuthority == authority
+                    && !o.OrderNumber.StartsWith("PT-"));
+            }
+            return Results.Redirect(QueryHelpers.AddQueryString(isCheckout ? DigiPayService.ReturnPath : Return, query));
         }).DisableAntiforgery();
 
         var endpoints = app.MapGroup(Page).RequireAuthorization(policy => policy.RequireRole("Admin"));

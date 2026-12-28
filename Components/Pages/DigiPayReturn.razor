@@ -1,0 +1,219 @@
+@page "/payment/digipay/return"
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject DigiPayService DigiPay
+@inject OrderAdminSmsQueue AdminSms
+@inject CartService Cart
+@inject IJSRuntime JS
+
+<PageTitle>نتیجه پرداخت | پاپی</PageTitle>
+
+<div style="max-width:560px; margin:64px auto">
+    <div class="card-box" style="text-align:center">
+        @if (_loading)
+        {
+            <p>در حال بررسی پرداخت...</p>
+        }
+        else if (_order?.PaidAt is not null)
+        {
+            <p style="font-size:4rem; margin:8px">✅</p>
+            <h2>پرداخت با موفقیت انجام شد</h2>
+            <p style="font-size:1.1rem; font-weight:800; color:var(--papey-success); margin:4px 0 12px">از خرید شما متشکریم 🌿</p>
+            <p>سفارش شما با شماره <strong>@_order.OrderNumber</strong> ثبت شد.</p>
+
+            @if (_order.Items.Count > 0)
+            {
+                <div style="text-align:right; margin:16px 0">
+                    <h3 style="font-size:0.95rem; margin:0 0 8px">🛒 محصولات خریداری‌شده</h3>
+                    <table class="table-papey mobile-card-table">
+                        <thead><tr><th>محصول</th><th>رنگ</th><th>سایز</th><th>تعداد</th><th>جمع</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in _order.Items)
+                            {
+                                <tr>
+                                    <td data-label="محصول">@i.ProductName</td>
+                                    <td data-label="رنگ">@i.Color</td>
+                                    <td data-label="سایز">@i.Size</td>
+                                    <td data-label="تعداد">@PersianHelpers.ToPersianDigits(i.Quantity.ToString())</td>
+                                    <td data-label="جمع">@i.LineTotal.ToToman()</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <div class="alert-papey alert-info" style="font-size:0.9rem">🚚 تحویل ۷ الی ۱۰ روز کاری زمان می‌برد</div>
+
+            <p style="color:var(--papey-muted); font-size:0.9rem">
+                روش پرداخت: <strong>@PaymentMethods.Label(_order.PaymentMethod)</strong><br />
+                کد پیگیری پرداخت: <strong>@PersianHelpers.ToPersianDigits(_order.PaymentRefId ?? "")</strong><br />
+                مبلغ: <strong>@_order.GrandTotal.ToToman()</strong>
+            </p>
+            @if (_invoiceOpenAttempted)
+            {
+                <p style="font-size:0.82rem; color:var(--papey-muted)">
+                    @(_invoiceOpened ? "جزئیات سفارش در برگه جدید باز شد." : "باز شدن خودکار جزئیات سفارش توسط مرورگر مسدود شد؛ از دکمه زیر استفاده کنید.")
+                </p>
+            }
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap">
+                <a class="btn-papey btn-outline" href="/account/orders/@_order.Id" target="_blank" rel="noopener">جزئیات سفارش</a>
+                <a class="btn-papey" href="/">بازگشت به فروشگاه</a>
+            </div>
+        }
+        else
+        {
+            <p style="font-size:4rem; margin:8px">❌</p>
+            <h2>پرداخت ناموفق بود</h2>
+            <p>@_message</p>
+            <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap">
+                <a class="btn-papey" href="/cart">بازگشت به سبد خرید</a>
+                <a class="btn-papey btn-outline" href="/">صفحه اصلی</a>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "result")] public string? Result { get; set; }
+    [SupplyParameterFromQuery(Name = "amount")] public string? Amount { get; set; }
+    [SupplyParameterFromQuery(Name = "providerId")] public string? ProviderId { get; set; }
+    [SupplyParameterFromQuery(Name = "trackingCode")] public string? TrackingCode { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] public string? Type { get; set; }
+
+    private bool _loading = true;
+    private Order? _order;
+    private string? _message;
+    private bool _invoiceOpenAttempted;
+    private bool _invoiceOpened;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var providerId = ProviderId?.Trim();
+        if (string.IsNullOrWhiteSpace(providerId))
+        {
+            _message = "شناسه پرداخت معتبر نیست.";
+            _loading = false;
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _order = await db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o =>
+            o.PaymentAuthority == DigiPayService.CheckoutAuthority(providerId)
+            && o.PaymentMethod == PaymentMethods.DigiPay
+            && !o.OrderNumber.StartsWith("PT-"));
+        if (_order is null)
+        {
+            _message = "سفارش یافت نشد.";
+            _loading = false;
+            return;
+        }
+
+        // A repeated or cancelled callback must not downgrade a paid/shipped order.
+        if (_order.PaidAt is not null)
+        {
+            _loading = false;
+            return;
+        }
+
+        var result = Result?.Trim();
+        if (string.IsNullOrWhiteSpace(result))
+        {
+            _message = "پاسخ درگاه دیجی‌پی معتبر نیست.";
+            _loading = false;
+            return;
+        }
+        if (!string.Equals(result, "SUCCESS", StringComparison.OrdinalIgnoreCase))
+        {
+            await MarkFailedAsync(db, _order.Id);
+            await db.Entry(_order).ReloadAsync();
+            _message = "پرداخت توسط کاربر لغو شد یا ناموفق بود.";
+            _loading = false;
+            return;
+        }
+
+        var trackingCode = TrackingCode?.Trim();
+        if (string.IsNullOrWhiteSpace(trackingCode))
+        {
+            _message = "پرداخت ناموفق بود؛ کد پیگیری دیجی‌پی دریافت نشد.";
+            _loading = false;
+            return;
+        }
+
+        long expectedRials;
+        try
+        {
+            expectedRials = ZarinpalService.ToRials(_order.GrandTotal);
+        }
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
+        {
+            _message = "مبلغ سفارش برای پرداخت معتبر نیست.";
+            _loading = false;
+            return;
+        }
+
+        var callbackAmount = Amount?.Trim();
+        if (!string.IsNullOrEmpty(callbackAmount)
+            && (!long.TryParse(callbackAmount, NumberStyles.None, CultureInfo.InvariantCulture, out var rawAmount)
+                || rawAmount != expectedRials))
+        {
+            _message = "مبلغ پرداخت با سفارش مطابقت ندارد.";
+            _loading = false;
+            return;
+        }
+
+        var digiPayType = 0;
+        var callbackType = Type?.Trim();
+        if (!string.IsNullOrEmpty(callbackType)
+            && (!int.TryParse(callbackType, NumberStyles.None, CultureInfo.InvariantCulture, out digiPayType)
+                || digiPayType < 0))
+        {
+            _message = "نوع پرداخت دیجی‌پی معتبر نیست.";
+            _loading = false;
+            return;
+        }
+
+        var verify = await DigiPay.VerifyAsync(trackingCode, providerId, digiPayType, expectedRials);
+        if (!verify.Success)
+        {
+            await MarkFailedAsync(db, _order.Id);
+            await db.Entry(_order).ReloadAsync();
+            _message = $"تأیید پرداخت ناموفق بود. {verify.Error}";
+            _loading = false;
+            return;
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Orders\" WHERE \"Id\" = {_order.Id} FOR UPDATE");
+        await db.Entry(_order).ReloadAsync();
+        if (_order.PaidAt is not null)
+        {
+            await tx.CommitAsync();
+            _loading = false;
+            return;
+        }
+
+        _order.Status = OrderStatus.Paid;
+        _order.PaymentMethod = PaymentMethods.DigiPay;
+        _order.PaymentRefId = verify.TrackingCode!;
+        _order.PaidAt = DateTime.UtcNow;
+        await AdminSms.EnqueueAsync(db, _order);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await Cart.ClearAsync();
+        _loading = false;
+    }
+
+    private static Task<int> MarkFailedAsync(AppDbContext db, int orderId) =>
+        db.Orders.Where(o => o.Id == orderId && o.PaidAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, OrderStatus.PaymentFailed));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _order?.PaidAt is null) return;
+
+        _invoiceOpenAttempted = true;
+        _invoiceOpened = await JS.InvokeAsync<bool>("papey.openOrderInvoiceOnce", _order.Id, $"/account/orders/{_order.Id}");
+        await InvokeAsync(StateHasChanged);
+    }
+}

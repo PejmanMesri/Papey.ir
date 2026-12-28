@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -29,7 +30,46 @@ var empty=Settings();empty["ZARINPAL_MERCHANT_ID"]=Guid.Empty.ToString();Check(!
 var unsafeCallback=Settings();unsafeCallback["ZARINPAL_CALLBACK_URL"]="http://papey.ir/payment/callback";Check(!Service(fake,unsafeCallback).IsConfigured,"Production callback requires HTTPS");
 var sandbox=Service(fake,Settings(true));Check(sandbox.IsSandbox&&sandbox.GatewayBase=="https://sandbox.zarinpal.com","Sandbox remains isolated from production");
 fake.Timeout=true;Check(!(await service.RequestPaymentAsync(1000,"Test")).Success&&!(await service.VerifyPaymentAsync(authority,1000)).Success,"Network timeouts cannot confirm payment or leak exception details");
+Dictionary<string,string?> DigiSettings()=>new(){["DIGIPAY_ENABLED"]="true",["DIGIPAY_USERNAME"]="merchant-user",["DIGIPAY_PASSWORD"]="merchant-pass",["DIGIPAY_CLIENT_ID"]="client-id",["DIGIPAY_CLIENT_SECRET"]="client-secret"};
+DigiPayService Digi(DigiPayFakeHttp handler,Dictionary<string,string?>? settings=null)=>new(new ConfigurationBuilder().AddInMemoryCollection(settings??DigiSettings()).Build(),NullLogger<DigiPayService>.Instance,new HttpClient(handler));
+const string digiCallback="https://papey.ir/payment/digipay/callback";
+var digiDisabledSettings=DigiSettings();digiDisabledSettings["DIGIPAY_ENABLED"]="false";var digiDisabledFake=new DigiPayFakeHttp();var digiDisabled=Digi(digiDisabledFake,digiDisabledSettings);
+Check(!digiDisabled.IsConfigured&&!(await digiDisabled.RequestAsync(250000,"09121234567","PY-DISABLED",digiCallback,"42")).Success&&digiDisabledFake.Requests.Count==0,"Disabled DigiPay fails closed without contacting provider");
+var digiFake=new DigiPayFakeHttp();
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"access_token":"token-1","refresh_token":"refresh-1","expires_in":3600}"""));
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":0},"redirectUrl":"https://gateway.example/pay/abc"}"""));
+var digi=Digi(digiFake);
+var digiRequest=await digi.RequestAsync(250000,"09121234567","PY-TEST-123",digiCallback,"42",brand:"Papey",categoryId:"7");
+Check(digiRequest.Success&&digiRequest.Authority=="PY-TEST-123"&&digiRequest.PaymentUrl=="https://gateway.example/pay/abc","DigiPay ticket returns providerId and safe HTTPS redirect");
+Check(digiFake.Requests.Count==2&&digiFake.Requests[0].Url=="https://api.mydigipay.com/digipay/api/oauth/token"&&digiFake.Requests[0].Auth!.StartsWith("Basic "),"DigiPay authenticates with OAuth password grant");
+Check(digiFake.Requests[1].Url=="https://api.mydigipay.com/digipay/api/tickets/business?type=11"&&digiFake.Requests[1].Auth=="Bearer token-1"&&digiFake.Requests[1].Agent=="WEB","DigiPay ticket uses bearer token, agent header and type 11");
+using(var digiTicket=JsonDocument.Parse(digiFake.Requests[1].Body!)){var item=digiTicket.RootElement.GetProperty("basketDetailsDto").GetProperty("items")[0];Check(digiTicket.RootElement.GetProperty("amount").GetInt64()==250000&&item.GetProperty("productCode").GetString()=="42"&&item.GetProperty("count").GetInt32()==1&&item.GetProperty("categoryId").GetString()=="7"&&item.GetProperty("brand").GetString()=="Papey","DigiPay ticket sends order amount and basket item details");}
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":0},"redirectUrl":"https://gateway.example/pay/multi"}"""));
+var digiMulti=await digi.RequestAsync(500000,"09121234567","PY-MULTI",digiCallback,new[]{new DigiPayBasketItem("10",Count:2,CategoryId:"3"),new DigiPayBasketItem("11",Count:1)});
+Check(digiMulti.Success&&digiFake.Requests.Count==3&&digiFake.Requests[2].Auth=="Bearer token-1","DigiPay reuses its cached OAuth token and supports multiple basket items");
+using(var digiMultiDoc=JsonDocument.Parse(digiFake.Requests[2].Body!)){var items=digiMultiDoc.RootElement.GetProperty("basketDetailsDto").GetProperty("items");Check(items.GetArrayLength()==2&&items[0].GetProperty("count").GetInt32()==2&&items[1].GetProperty("categoryId").GetString()=="0","DigiPay sends each order item with quantity and category fallback");}
+var digiCallsBefore=digiFake.Requests.Count;
+Check(!(await digi.RequestAsync(500000,"09121234567","PY-BAD",digiCallback,Array.Empty<DigiPayBasketItem>())).Success&&digiFake.Requests.Count==digiCallsBefore,"DigiPay rejects empty baskets before contacting provider");
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":5,"message":"ticket rejected"},"redirectUrl":"https://gateway.example/pay/bad"}"""));
+Check(!(await digi.RequestAsync(250000,"09121234567","PY-REJECT",digiCallback,"42")).Success,"DigiPay non-success ticket status cannot redirect payment");
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":0},"trackingCode":"TRK-123","providerId":"PY-TEST-123","amount":250000}"""));
+var digiVerify=await digi.VerifyAsync("TRK-123","PY-TEST-123",11,250000);
+Check(digiVerify.Success&&digiVerify.TrackingCode=="TRK-123","DigiPay verify succeeds only with matching tracking code, providerId and amount");
+Check(digiFake.Requests[^1].Url=="https://api.mydigipay.com/digipay/api/purchases/verify?type=11"&&digiFake.Requests[^1].Body!.Contains("TRK-123")&&digiFake.Requests[^1].Body!.Contains("PY-TEST-123"),"DigiPay verify sends callback tracking code and providerId");
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":0},"trackingCode":"TRK-123","providerId":"OTHER","amount":250000}"""));
+Check(!(await digi.VerifyAsync("TRK-123","PY-TEST-123",11,250000)).Success,"DigiPay verify mismatch cannot confirm payment");
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":0},"trackingCode":"TRK-123","providerId":"PY-TEST-123","amount":999}"""));
+Check(!(await digi.VerifyAsync("TRK-123","PY-TEST-123",11,250000)).Success,"DigiPay verify amount mismatch cannot confirm payment");
+var verifyCallsBefore=digiFake.Requests.Count;
+digiFake.Responses.Enqueue((HttpStatusCode.OK,"""{"result":{"status":5,"message":"not paid"}}"""));
+Check(!(await digi.VerifyAsync("TRK-123","PY-TEST-123",11,250000)).Success&&digiFake.Requests.Count==verifyCallsBefore+1,"DigiPay definitive verify failure is not retried as success");
+var digiUnauthorizedFake=new DigiPayFakeHttp();digiUnauthorizedFake.Responses.Enqueue((HttpStatusCode.Unauthorized,"""{"error":"invalid_client"}"""));
+var digiUnauthorized=await Digi(digiUnauthorizedFake).RequestAsync(250000,"09121234567","PY-AUTH",digiCallback,"42");
+Check(!digiUnauthorized.Success&&digiUnauthorized.Error!.Contains("invalid_client")&&digiUnauthorizedFake.Requests.Count==1,"DigiPay OAuth 401 prevents ticket creation and reports auth failure");
+var digiCallbackConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["PAYMENT_TEST_ORIGIN"]="https://papey.ir"}).Build();
+Check(PaymentTestEndpoints.DigiPayCallback(digiCallbackConfig)=="https://papey.ir/payment/digipay/callback","DigiPay callback URL remains pinned to the HTTPS callback path");
 var a=new DefaultHttpContext();CartIdentity.Ensure(a,true);var b=new DefaultHttpContext();CartIdentity.Ensure(b,true);Check((string)a.Items[CartIdentity.ItemKey]!!=(string)b.Items[CartIdentity.ItemKey]!,"Separate visitors receive distinct private basket identifiers");Check(a.Response.Headers.SetCookie.ToString().Contains("httponly")&&a.Response.Headers.SetCookie.ToString().Contains("secure"),"Basket identity cookie is HttpOnly and Secure in production");
 Check(!CartIdentity.Valid("papey:cart")&&!CartIdentity.Valid(Guid.Empty.ToString("N")),"Invalid and empty basket identities rejected");
 Console.WriteLine($"{checks} payment configuration and protocol checks passed; no real provider requests.");
 sealed class FakeHttp:HttpMessageHandler{public string Json="{}";public string? Body,Url;public bool Timeout;public int Calls;public HttpStatusCode Status=HttpStatusCode.OK;protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct){Calls++;Body=await request.Content!.ReadAsStringAsync(ct);Url=request.RequestUri!.ToString();if(Timeout)throw new TaskCanceledException();return new(Status){Content=new StringContent(Json)};}}
+sealed class DigiPayFakeHttp:HttpMessageHandler{public List<(string Url,string? Body,string? Auth,string? Agent)> Requests=new();public Queue<(HttpStatusCode Status,string Json)> Responses=new();protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct){var body=request.Content is null?null:await request.Content.ReadAsStringAsync(ct);Requests.Add((request.RequestUri!.ToString(),body,request.Headers.Authorization?.ToString(),request.Headers.TryGetValues("Agent",out var agent)?agent.FirstOrDefault():null));HttpStatusCode status;string json;if(Responses.Count>0){var next=Responses.Dequeue();status=next.Status;json=next.Json;}else{status=HttpStatusCode.OK;json="{}";}return new HttpResponseMessage(status){Content=new StringContent(json,Encoding.UTF8,"application/json")};}}
