@@ -3,7 +3,7 @@ services:
   - type: web
     name: papey-store
     runtime: docker
-    branch: codex/free-hosting-20261011
+    branch: main
     plan: free
     region: frankfurt
     dockerfilePath: ./Dockerfile

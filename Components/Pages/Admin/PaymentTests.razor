@@ -3,6 +3,7 @@
 @layout AdminLayout
 @inject ZarinpalService Zarinpal
 @inject ParsianService Parsian
+@inject DigiPayService DigiPay
 @inject IConfiguration Configuration
 @inject IDbContextFactory<AppDbContext> DbFactory
 
@@ -29,12 +30,13 @@
         <legend>درگاه پرداخت</legend>
         <label><input name="gateway" value="zarinpal" type="radio" checked="@ZarinpalReady" disabled="@(!ZarinpalReady)" /> زرین‌پال</label>
         <label><input name="gateway" value="parsian" type="radio" checked="@(!ZarinpalReady && Parsian.IsConfigured)" disabled="@(!Parsian.IsConfigured)" /> تجارت الکترونیک پارسیان</label>
+        <label><input name="gateway" value="digipay" type="radio" checked="@(!ZarinpalReady && !Parsian.IsConfigured && DigiPayReady)" disabled="@(!DigiPayReady)" /> پرداخت قسطی دیجی پی</label>
     </fieldset>
-    @if (!ZarinpalReady || !Parsian.IsConfigured)
+    @if (!ZarinpalReady || !Parsian.IsConfigured || !DigiPayReady)
     {
         <p>درگاه غیرفعال به تنظیمات پایانه و آدرس بازگشت HTTPS نیاز دارد.</p>
     }
-    <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(!ZarinpalReady && !Parsian.IsConfigured)">پرداخت تست</button></div>
+    <div class="admin-form-actions"><button class="btn-papey" type="submit" disabled="@(!ZarinpalReady && !Parsian.IsConfigured && !DigiPayReady)">پرداخت تست</button></div>
 </form>
 
 @code {
@@ -51,4 +53,5 @@
 
     [SupplyParameterFromQuery] public string? Message { get; set; }
     private bool ZarinpalReady => Zarinpal.IsConfigured && PaymentTestEndpoints.ZarinpalCallback(Configuration) is not null;
+    private bool DigiPayReady => DigiPay.IsConfigured && PaymentTestEndpoints.DigiPayCallback(Configuration) is not null;
 }

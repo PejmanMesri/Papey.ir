@@ -57,6 +57,14 @@ host-generated `RENDER_EXTERNAL_URL` plus `/payment/callback`. Set
 Real payments require your own merchant credentials and gateway eligibility;
 the test merchant ID in the Blueprint does not establish a real payment account.
 
+DigiPay UPG (including installment/credit payments) can be enabled for the admin
+payment test page with `DIGIPAY_ENABLED=true`, `DIGIPAY_USERNAME`,
+`DIGIPAY_PASSWORD`, `DIGIPAY_CLIENT_ID`, and `DIGIPAY_CLIENT_SECRET`. Credentials
+are issued by DigiPay support and must never be committed. The callback path is
+`/payment/digipay/callback`; the test callback origin is derived from
+`PAYMENT_TEST_ORIGIN` (or `ZARINPAL_CALLBACK_URL`, or `SITE_URL`) and must use
+HTTPS.
+
 SMS login, password reset, shipping notifications, and admin bulk sends use SMS.ir.
 Set `SMSIR_API_KEY` as a secret and `SMSIR_SANDBOX=false` for real production
 sends. Set `SMSIR_LINE_NUMBER` to your assigned dedicated sender line. Set
