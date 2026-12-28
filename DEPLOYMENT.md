@@ -61,9 +61,11 @@ DigiPay UPG (including installment/credit payments) can be enabled at customer
 checkout and on the admin payment test page with `DIGIPAY_ENABLED=true`,
 `DIGIPAY_USERNAME`, `DIGIPAY_PASSWORD`, `DIGIPAY_CLIENT_ID`, and
 `DIGIPAY_CLIENT_SECRET`. Credentials are issued by DigiPay support and must
-never be committed. The callback path is `/payment/digipay/callback`; the
-callback origin is derived from `PAYMENT_TEST_ORIGIN` (or
-`ZARINPAL_CALLBACK_URL`, or `SITE_URL`) and must use HTTPS. Customer DigiPay
+never be committed; placeholder or sample values fail OAuth with HTTP 401, so
+use the exact values issued for the production merchant account. The callback
+path is `/payment/digipay/callback`; the callback origin is derived from
+`PAYMENT_TEST_ORIGIN` (or `ZARINPAL_CALLBACK_URL`, or `SITE_URL`) and must use
+HTTPS. Customer DigiPay
 payments are verified server-side before the order is marked paid.
 
 SMS login, password reset, shipping notifications, and admin bulk sends use SMS.ir.

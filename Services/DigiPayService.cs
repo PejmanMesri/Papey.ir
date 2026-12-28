@@ -372,7 +372,13 @@ public sealed class DigiPayService
             return description.GetString()!.Trim();
         if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
             && !string.IsNullOrWhiteSpace(error.GetString()))
-            return error.GetString()!.Trim();
+        {
+            var value = error.GetString()!.Trim();
+            // The gateway's generic Spring 401 envelope only says "Unauthorized";
+            // let the callers show the actionable credentials hint instead.
+            if (!string.Equals(value, "Unauthorized", StringComparison.OrdinalIgnoreCase))
+                return value;
+        }
         return null;
     }
 

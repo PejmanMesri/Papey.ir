@@ -66,6 +66,9 @@ Check(!(await digi.VerifyAsync("TRK-123","PY-TEST-123",11,250000)).Success&&digi
 var digiUnauthorizedFake=new DigiPayFakeHttp();digiUnauthorizedFake.Responses.Enqueue((HttpStatusCode.Unauthorized,"""{"error":"invalid_client"}"""));
 var digiUnauthorized=await Digi(digiUnauthorizedFake).RequestAsync(250000,"09121234567","PY-AUTH",digiCallback,"42");
 Check(!digiUnauthorized.Success&&digiUnauthorized.Error!.Contains("invalid_client")&&digiUnauthorizedFake.Requests.Count==1,"DigiPay OAuth 401 prevents ticket creation and reports auth failure");
+var digiGenericUnauthorizedFake=new DigiPayFakeHttp();digiGenericUnauthorizedFake.Responses.Enqueue((HttpStatusCode.Unauthorized,"""{"error":"Unauthorized","status":401}"""));
+var digiGenericUnauthorized=await Digi(digiGenericUnauthorizedFake).RequestAsync(250000,"09121234567","PY-AUTH-2",digiCallback,"42");
+Check(!digiGenericUnauthorized.Success&&digiGenericUnauthorized.Error!.Contains("Client ID/Secret")&&!digiGenericUnauthorized.Error!.EndsWith("Unauthorized"),"DigiPay generic 401 reports actionable credentials hint");
 var digiCallbackConfig=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["PAYMENT_TEST_ORIGIN"]="https://papey.ir"}).Build();
 Check(PaymentTestEndpoints.DigiPayCallback(digiCallbackConfig)=="https://papey.ir/payment/digipay/callback","DigiPay callback URL remains pinned to the HTTPS callback path");
 var a=new DefaultHttpContext();CartIdentity.Ensure(a,true);var b=new DefaultHttpContext();CartIdentity.Ensure(b,true);Check((string)a.Items[CartIdentity.ItemKey]!!=(string)b.Items[CartIdentity.ItemKey]!,"Separate visitors receive distinct private basket identifiers");Check(a.Response.Headers.SetCookie.ToString().Contains("httponly")&&a.Response.Headers.SetCookie.ToString().Contains("secure"),"Basket identity cookie is HttpOnly and Secure in production");
