@@ -421,6 +421,10 @@ namespace Papey.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("PaymentRefId")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");

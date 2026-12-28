@@ -332,9 +332,7 @@ else
     private InvoiceFormat _format;
 
     private StoreProfile Store => StoreOptions.Value;
-    private string PaymentMethod => _order?.Status == OrderStatus.PaymentFailed
-        ? "پرداخت ناموفق"
-        : "پرداخت امن زرین‌پال";
+    private string PaymentMethod => PaymentMethods.Label(_order?.PaymentMethod);
 
     private string PageSizeCss => _format switch
     {

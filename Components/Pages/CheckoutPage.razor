@@ -235,7 +235,8 @@ else
                 TotalAmount = Cart.Total,
                 ShippingCost = _shipping,
                 GrandTotal = _grand,
-                Status = OrderStatus.Pending
+                Status = OrderStatus.Pending,
+                PaymentMethod = PaymentMethods.Zarinpal
             };
             foreach (var item in Cart.Items.OrderBy(i => i.ProductId).ThenBy(i => i.ProductVariantId))
             {
@@ -289,7 +290,7 @@ else
                     });
                 }
             }
-            if(order.GrandTotal==0) { order.Status=OrderStatus.Paid; order.PaidAt=DateTime.UtcNow; order.PaymentRefId="FREE"; }
+            if(order.GrandTotal==0) { order.Status=OrderStatus.Paid; order.PaidAt=DateTime.UtcNow; order.PaymentRefId="FREE"; order.PaymentMethod=PaymentMethods.Free; }
             await db.SaveChangesAsync();
             if(order.PaidAt is not null) { await AdminSms.EnqueueAsync(db,order); await db.SaveChangesAsync(); }
             await transaction.CommitAsync();

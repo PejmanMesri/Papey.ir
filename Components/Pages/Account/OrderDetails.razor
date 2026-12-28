@@ -163,9 +163,7 @@
     private bool _orderAgainSuccess;
     private string? _orderAgainMessage;
 
-    private string PaymentMethod => _order?.Status == OrderStatus.PaymentFailed
-        ? "پرداخت ناموفق"
-        : "پرداخت امن زرین‌پال";
+    private string PaymentMethod => PaymentMethods.Label(_order?.PaymentMethod);
 
     protected override async Task OnParametersSetAsync()
     {

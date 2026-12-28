@@ -69,6 +69,9 @@ public class Order
 
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
 
+    [MaxLength(30)]
+    public string? PaymentMethod { get; set; }
+
     [MaxLength(100)]
     public string? PaymentAuthority { get; set; }
 

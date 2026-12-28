@@ -22,7 +22,7 @@
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; align-items:end">
         <div style="grid-column:1 / -1">
             <label class="form-label">🔍 جستجو</label>
-            <input class="form-input" placeholder="شماره سفارش، نام مشتری، تلفن، کد پیگیری، نام کاربری..." @bind="_search" @bind:event="oninput" />
+            <input class="form-input" placeholder="شماره سفارش، نام مشتری، تلفن، روش پرداخت، کد پیگیری، نام کاربری..." @bind="_search" @bind:event="oninput" />
         </div>
         <div>
             <label class="form-label">وضعیت</label>
@@ -55,7 +55,7 @@
 <div class="admin-table-scroll" role="region" aria-label="جدول اطلاعات" tabindex="0">
 <table class="table-papey mobile-card-table">
     <thead>
-        <tr><th>شماره سفارش</th><th>مشتری</th><th>اقلام</th><th>مبلغ</th><th>وضعیت</th><th>کد پیگیری</th><th>تاریخ</th><th></th></tr>
+        <tr><th>شماره سفارش</th><th>مشتری</th><th>اقلام</th><th>مبلغ</th><th>وضعیت</th><th>روش پرداخت</th><th>کد پیگیری</th><th>تاریخ</th><th></th></tr>
     </thead>
     <tbody>
         @foreach (var o in Filtered)
@@ -83,6 +83,7 @@
                         </select>
                     }
                 </td>
+                <td data-label="روش پرداخت"><small>@PaymentMethods.Label(o.PaymentMethod)</small></td>
                 <td data-label="کد پیگیری"><small>@PersianHelpers.ToPersianDigits(o.PaymentRefId ?? "—")</small></td>
                 <td data-label="تاریخ">@PersianHelpers.ToPersianDateTime(o.CreatedAt)</td>
                 <td data-label="عملیات">
@@ -98,7 +99,7 @@
             @if (_expandedId == o.Id)
             {
                 <tr>
-                    <td colspan="8" style="padding:0">
+                    <td colspan="9" style="padding:0">
                         <div class="card-box" style="margin:8px; border-radius:0">
                             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:24px">
                                 <div>
@@ -173,7 +174,7 @@
         }
         @if (!Filtered.Any())
         {
-            <tr><td colspan="8" style="text-align:center; color:var(--papey-muted); padding:24px">سفارشی مطابق فیلترها یافت نشد.</td></tr>
+            <tr><td colspan="9" style="text-align:center; color:var(--papey-muted); padding:24px">سفارشی مطابق فیلترها یافت نشد.</td></tr>
         }
     </tbody>
 </table>
@@ -274,6 +275,8 @@
             PersianHelpers.ToEnglishDigits(o.OrderNumber ?? ""),
             PersianHelpers.ToEnglishDigits(o.CustomerName ?? ""),
             PersianHelpers.ToEnglishDigits(o.CustomerPhone ?? ""),
+            PersianHelpers.ToEnglishDigits(o.PaymentMethod ?? ""),
+            PersianHelpers.ToEnglishDigits(PaymentMethods.Label(o.PaymentMethod)),
             PersianHelpers.ToEnglishDigits(o.PaymentRefId ?? ""),
             PersianHelpers.ToEnglishDigits(o.PaymentAuthority ?? ""),
             PersianHelpers.ToEnglishDigits(o.User?.Username ?? ""),
@@ -361,6 +364,7 @@
     private static IEnumerable<(string Label, string Value)> PaymentRows(Order o) => new[]
     {
         ("وضعیت", PersianHelpers.StatusLabel(o.Status)),
+        ("روش پرداخت", PaymentMethods.Label(o.PaymentMethod)),
         ("کد پیگیری", PersianHelpers.ToPersianDigits(o.PaymentRefId ?? "—")),
         ("شناسه تراکنش", PersianHelpers.ToPersianDigits(o.PaymentAuthority ?? "—")),
         ("تاریخ ثبت سفارش", PersianHelpers.ToPersianDateTime(o.CreatedAt)),

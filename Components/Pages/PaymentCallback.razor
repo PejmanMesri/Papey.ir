@@ -91,6 +91,12 @@
 
         if (_order is null) { _message = "سفارش یافت نشد."; _loading = false; return; }
 
+        if (string.IsNullOrWhiteSpace(_order.PaymentMethod))
+        {
+            _order.PaymentMethod = PaymentMethods.Zarinpal;
+            await db.SaveChangesAsync();
+        }
+
         // A repeated or cancelled callback must not downgrade a paid/shipped order.
         if (_order.PaidAt is not null) { _loading = false; return; }
 

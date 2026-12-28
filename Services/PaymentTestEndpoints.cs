@@ -114,6 +114,7 @@ public static class PaymentTestEndpoints
             var order = new Order
             {
                 OrderNumber = "PT-" + Guid.NewGuid().ToString("N")[..16],
+                PaymentMethod = gateway,
                 UserId = userId,
                 CustomerName = address.ReceiverName,
                 CustomerPhone = address.ReceiverPhone,
@@ -242,6 +243,7 @@ public static class PaymentTestEndpoints
 
             order.Status = OrderStatus.Paid;
             order.PaidAt = DateTime.UtcNow;
+            order.PaymentMethod = attempt.Gateway;
             order.PaymentRefId = paymentRefId;
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
