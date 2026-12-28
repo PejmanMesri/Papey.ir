@@ -91,16 +91,19 @@ else
                                 <small>پرداخت آنلاین امن با کارت‌های عضو شتاب</small>
                             </span>
                         </label>
-                        <label class="payment-method-option @(_paymentMethod == PaymentMethods.DigiPay ? "is-selected" : "")">
-                            <input type="radio" name="paymentMethod" value="@PaymentMethods.DigiPay"
-                                   checked="@(_paymentMethod == PaymentMethods.DigiPay)"
-                                   @onchange="OnPaymentMethodChanged" />
-                            <span class="payment-method-mark" aria-hidden="true">د</span>
-                            <span class="payment-method-copy">
-                                <strong>@PaymentMethods.Label(PaymentMethods.DigiPay)</strong>
-                                <small>پرداخت قسطی و اعتباری با دیجی‌پی</small>
-                            </span>
-                        </label>
+                        @if (_digiPayAvailable)
+                        {
+                            <label class="payment-method-option @(_paymentMethod == PaymentMethods.DigiPay ? "is-selected" : "")">
+                                <input type="radio" name="paymentMethod" value="@PaymentMethods.DigiPay"
+                                       checked="@(_paymentMethod == PaymentMethods.DigiPay)"
+                                       @onchange="OnPaymentMethodChanged" />
+                                <span class="payment-method-mark" aria-hidden="true">د</span>
+                                <span class="payment-method-copy">
+                                    <strong>@PaymentMethods.Label(PaymentMethods.DigiPay)</strong>
+                                    <small>پرداخت قسطی و اعتباری با دیجی‌پی</small>
+                                </span>
+                            </label>
+                        }
                     </div>
                 </fieldset>
                 @if (_error is not null)
@@ -144,6 +147,7 @@ else
     private List<Address> _savedAddresses = new();
     private string? _error;
     private bool _processing;
+    private bool _digiPayAvailable;
     private string _paymentMethod = PaymentMethods.Zarinpal;
     // Shipping is pay-on-delivery via Tipax — charged by the courier, not the shop
     private decimal _shipping => 0;
@@ -171,7 +175,8 @@ else
     protected override async Task OnInitializedAsync()
     {
         await Cart.LoadAsync();
-        if (!Zarinpal.IsConfigured && DigiPay.IsConfigured && PaymentTestEndpoints.DigiPayCallback(Configuration) is not null)
+        _digiPayAvailable = DigiPay.IsConfigured && PaymentTestEndpoints.DigiPayCallback(Configuration) is not null;
+        if (!Zarinpal.IsConfigured && _digiPayAvailable)
             _paymentMethod = PaymentMethods.DigiPay;
         _taxEnabled = await TaxSettings.ReadAsync();
         _discount=await Discounts.QuoteAsync(Cart.Total,Cart.VoucherCode,Auth.CurrentUserId);
@@ -202,8 +207,9 @@ else
     private void OnPaymentMethodChanged(ChangeEventArgs e)
     {
         var value = e.Value?.ToString();
-        if (value == PaymentMethods.DigiPay) _paymentMethod = PaymentMethods.DigiPay;
-        else if (value == PaymentMethods.Zarinpal) _paymentMethod = PaymentMethods.Zarinpal;
+        _paymentMethod = value == PaymentMethods.DigiPay && _digiPayAvailable
+            ? PaymentMethods.DigiPay
+            : PaymentMethods.Zarinpal;
         _error = null;
     }
 
@@ -238,7 +244,7 @@ else
             return;
         }
         _model.CustomerName = _model.CustomerName.Trim();
-        var selectedPaymentMethod = _paymentMethod == PaymentMethods.DigiPay ? PaymentMethods.DigiPay : PaymentMethods.Zarinpal;
+        var selectedPaymentMethod = _paymentMethod == PaymentMethods.DigiPay && _digiPayAvailable ? PaymentMethods.DigiPay : PaymentMethods.Zarinpal;
         var digiPayCallbackUrl = selectedPaymentMethod == PaymentMethods.DigiPay
             ? PaymentTestEndpoints.DigiPayCallback(Configuration) : null;
         var digiPayCellNumber = selectedPaymentMethod == PaymentMethods.DigiPay
