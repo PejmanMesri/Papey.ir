@@ -23,7 +23,7 @@ public sealed class OrderCancellationService(IDbContextFactory<AppDbContext> fac
     public static bool CanCancel(Order order) =>
         IsZarinpalOrder(order)
         && order.PaidAt is not null
-        && order.Status is (OrderStatus.Paid or OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered)
+        && order.Status == OrderStatus.Paid
         && ZarinpalAuthority(order) is not null;
 
     public async Task<OrderCancellationResult> CancelAsync(int orderId, CancellationToken ct = default)
