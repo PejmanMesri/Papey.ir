@@ -55,9 +55,9 @@
 </div>
 
 <div class="admin-table-scroll" role="region" aria-label="جدول اطلاعات" tabindex="0">
-<table class="table-papey mobile-card-table">
+<table class="table-papey mobile-card-table sales-table">
     <thead>
-        <tr><th>شماره سفارش</th><th>مشتری</th><th>اقلام</th><th>مبلغ</th><th>وضعیت</th><th>روش پرداخت</th><th>کد پیگیری</th><th>تاریخ</th><th></th></tr>
+        <tr><th>شماره سفارش</th><th>مشتری</th><th>اقلام</th><th>مبلغ</th><th>وضعیت</th><th>روش پرداخت</th><th>کد پیگیری</th><th>تاریخ</th><th>عملیات</th></tr>
     </thead>
     <tbody>
         @foreach (var o in Filtered)
@@ -88,19 +88,31 @@
                 <td data-label="روش پرداخت"><small>@PaymentMethods.Label(o.PaymentMethod)</small></td>
                 <td data-label="کد پیگیری"><small>@PersianHelpers.ToPersianDigits(o.PaymentRefId ?? "—")</small></td>
                 <td data-label="تاریخ">@PersianHelpers.ToPersianDateTime(o.CreatedAt)</td>
-                <td data-label="عملیات">
-                    <div style="display:flex; gap:4px; flex-wrap:wrap">
-                        <button class="btn-papey btn-sm btn-outline" @onclick="() => ToggleDetail(o.Id)">
-                            @(_expandedId == o.Id ? "▲ بستن" : "🔍 جزئیات")
-                        </button>
-                        @if (o.PaidAt is not null && o.Status != OrderStatus.Cancelled) { <button class="btn-papey btn-sm btn-outline" @onclick="() => OpenShipment(o)">اطلاعات ارسال</button> }
+                <td data-label="عملیات" class="sales-actions-cell">
+                    <div class="sales-row-actions">
+                        <div class="sales-row-actions-main">
+                            <button type="button" class="sales-action-btn" aria-expanded="@(_expandedId == o.Id)" @onclick="() => ToggleDetail(o.Id)">
+                                <svg class="sales-action-icon @(_expandedId == o.Id ? "is-open" : "")" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                                <span>@(_expandedId == o.Id ? "بستن" : "جزئیات")</span>
+                            </button>
+                            @if (o.PaidAt is not null && o.Status != OrderStatus.Cancelled)
+                            {
+                                <button type="button" class="sales-action-btn" title="اطلاعات ارسال مرسوله" @onclick="() => OpenShipment(o)">
+                                    <svg class="sales-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3z" /><path d="M14 9h4l3 3v4h-7z" /><circle cx="7" cy="18" r="2" /><circle cx="17.5" cy="18" r="2" /></svg>
+                                    <span>ارسال</span>
+                                </button>
+                            }
+                            <a class="sales-action-btn is-icon" href="/admin/print/order/@o.Id" target="_blank" rel="noopener" title="چاپ فاکتور" aria-label="چاپ فاکتور">
+                                <svg class="sales-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6" /><path d="M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="7" rx="1" /></svg>
+                            </a>
+                        </div>
                         @if (OrderCancellationService.CanCancel(o))
                         {
-                            <button class="btn-papey btn-sm btn-danger-papey" disabled="@(_cancellingOrderId is not null)" title="بازگشت وجه زرین‌پال فقط تا ۳۰ دقیقه پس از پرداخت امکان‌پذیر است" @onclick="() => CancelZarinpalOrder(o)">
-                                @(_cancellingOrderId == o.Id ? "در حال لغو..." : "لغو و بازگشت وجه")
+                            <button type="button" class="sales-action-btn is-danger" disabled="@(_cancellingOrderId is not null)" title="بازگشت وجه زرین‌پال فقط تا ۳۰ دقیقه پس از پرداخت امکان‌پذیر است" @onclick="() => OpenCancelDialog(o)">
+                                <svg class="sales-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+                                <span>@(_cancellingOrderId == o.Id ? "در حال لغو..." : "لغو و بازگشت وجه")</span>
                             </button>
                         }
-                        <a class="btn-papey btn-sm btn-outline" href="/admin/print/order/@o.Id" target="_blank" title="چاپ فاکتور (پرینتر حرارتی)">🖨</a>
                     </div>
                 </td>
             </tr>
@@ -210,13 +222,47 @@
  @if (_trackingNotice is not null) { <p role="status">@_trackingNotice</p> }
 }
 </dialog>
+
+<dialog @ref="_cancelDialog" class="cancel-dialog" aria-labelledby="cancel-dialog-title">
+@if (_cancelOrder is { } cancelOrder) {
+    <div class="cancel-dialog-head">
+        <div>
+            <h2 id="cancel-dialog-title">لغو سفارش و بازگشت وجه</h2>
+            <p>سفارش <strong dir="ltr">@cancelOrder.OrderNumber</strong> برای <strong>@cancelOrder.CustomerName</strong> به مبلغ <strong>@cancelOrder.GrandTotal.ToToman()</strong></p>
+        </div>
+        <button type="button" class="cancel-dialog-close" @onclick="CloseCancelDialog" disabled="@(_cancellingOrderId is not null)" aria-label="بستن">×</button>
+    </div>
+    <div class="cancel-dialog-body">
+        <p>با تأیید، مبلغ از طریق زرین‌پال به پرداخت‌کننده بازگردانده می‌شود و وضعیت سفارش به «لغو شده» تغییر می‌کند. این عملیات قابل بازگشت نیست.</p>
+        <ul>
+            <li>بازگشت وجه زرین‌پال فقط تا ۳۰ دقیقه پس از پرداخت امکان‌پذیر است.</li>
+            <li>اگر زرین‌پال درخواست را نپذیرد، سفارش پرداخت‌شده باقی می‌ماند و پیام خطا نمایش داده می‌شود.</li>
+        </ul>
+        @if (_cancelDialogError is not null) { <div class="alert-papey alert-danger cancel-dialog-error" role="alert">@_cancelDialogError</div> }
+    </div>
+    <div class="cancel-dialog-actions">
+        <button type="button" class="btn-papey btn-outline" @onclick="CloseCancelDialog" disabled="@(_cancellingOrderId is not null)">انصراف</button>
+        <button type="button" class="btn-papey btn-danger-papey" @onclick="ConfirmCancelZarinpalOrder" disabled="@(_cancellingOrderId is not null)">
+            @(_cancellingOrderId == cancelOrder.Id ? "در حال لغو و بازگشت وجه…" : "تأیید لغو و بازگشت وجه")
+        </button>
+    </div>
+}
+</dialog>
 @code {
     [Inject] private IJSRuntime JS { get; set; } = default!;
     private ElementReference _shipmentDialog;
+    private ElementReference _cancelDialog;
     private Order? _shipmentOrder;
     private bool _openShipment;
+    private Order? _cancelOrder;
+    private bool _openCancelDialog;
+    private string? _cancelDialogError;
     private async Task OpenShipment(Order order) { _shipmentOrder = order; _trackingNotice = null; _openShipment = true; await Task.CompletedTask; }
-    protected override async Task OnAfterRenderAsync(bool firstRender) { if (_openShipment) { _openShipment = false; await JS.InvokeVoidAsync("papeyShipment.open", _shipmentDialog); } }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_openShipment) { _openShipment = false; await JS.InvokeVoidAsync("papeyShipment.open", _shipmentDialog); }
+        if (_openCancelDialog) { _openCancelDialog = false; await JS.InvokeVoidAsync("papeyShipment.open", _cancelDialog); }
+    }
     private async Task CloseShipment() { await JS.InvokeVoidAsync("papeyShipment.close", _shipmentDialog); _shipmentOrder = null; }
 
     private int _waitingPrints; private string? _printError;
@@ -311,54 +357,76 @@
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _orders = await db.Orders.Include(o => o.Items).ThenInclude(i=>i.Product).Include(o => o.User).OrderByDescending(o => o.CreatedAt).ToListAsync();
-        _waitingPrints=await db.OrderPrintJobs.CountAsync(j=>j.PrintedAt==null&&j.Order.PaidAt!=null&&j.Order.Status!=OrderStatus.Cancelled);
-        _printError=await db.OrderPrintJobs.Where(j=>j.PrintedAt==null&&j.LastError!=null).OrderByDescending(j=>j.CreatedAt).Select(j=>j.LastError).FirstOrDefaultAsync();
+        await RefreshPrintQueue();
         RecountStats();
     }
 
-    private async Task CancelZarinpalOrder(Order o)
+    private async Task RefreshPrintQueue()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _waitingPrints = await db.OrderPrintJobs.CountAsync(j => j.PrintedAt == null && j.Order.PaidAt != null && j.Order.Status != OrderStatus.Cancelled);
+        _printError = await db.OrderPrintJobs.Where(j => j.PrintedAt == null && j.LastError != null)
+            .OrderByDescending(j => j.CreatedAt).Select(j => j.LastError).FirstOrDefaultAsync();
+    }
+
+    private void OpenCancelDialog(Order order)
     {
         if (_cancellingOrderId is not null) return;
-        if (!OrderCancellationService.CanCancel(o))
+        _cancelOrder = order;
+        _cancelDialogError = null;
+        _openCancelDialog = true;
+    }
+
+    private async Task CloseCancelDialog()
+    {
+        if (_cancellingOrderId is not null) return;
+        await CloseCancelDialogCore();
+    }
+
+    private async Task CloseCancelDialogCore()
+    {
+        try { await JS.InvokeVoidAsync("papeyShipment.close", _cancelDialog); }
+        catch (JSException) { }
+        _cancelOrder = null;
+        _cancelDialogError = null;
+    }
+
+    private async Task ConfirmCancelZarinpalOrder()
+    {
+        var order = _cancelOrder;
+        if (order is null || _cancellingOrderId is not null) return;
+        if (!OrderCancellationService.CanCancel(order))
         {
-            _cancelError = true;
-            _cancelNotice = "این سفارش قابل لغو و بازگشت وجه از طریق زرین‌پال نیست.";
+            _cancelDialogError = "این سفارش قابل لغو و بازگشت وجه از طریق زرین‌پال نیست.";
             return;
         }
-        bool confirmed;
-        try
-        {
-            confirmed = await JS.InvokeAsync<bool>("confirm",
-                $"آیا از لغو سفارش {o.OrderNumber} و بازگشت وجه از طریق زرین‌پال مطمئن هستید؟");
-        }
-        catch (JSException)
-        {
-            confirmed = false;
-        }
-        if (!confirmed) return;
-        _cancellingOrderId = o.Id;
+        _cancellingOrderId = order.Id;
+        _cancelDialogError = null;
         _cancelNotice = null;
         _cancelError = false;
         try
         {
-            var result = await OrderCancellation.CancelAsync(o.Id);
-            _cancelError = !result.Success;
-            _cancelNotice = result.Message;
-            if (result.Success)
+            var result = await OrderCancellation.CancelAsync(order.Id);
+            if (!result.Success)
             {
-                o.Status = OrderStatus.Cancelled;
-                _statusVersion++;
-                RecountStats();
-                await using var db = await DbFactory.CreateDbContextAsync();
-                _waitingPrints = await db.OrderPrintJobs.CountAsync(j => j.PrintedAt == null && j.Order.PaidAt != null && j.Order.Status != OrderStatus.Cancelled);
-                _printError = await db.OrderPrintJobs.Where(j => j.PrintedAt == null && j.LastError != null)
-                    .OrderByDescending(j => j.CreatedAt).Select(j => j.LastError).FirstOrDefaultAsync();
+                _cancelError = true;
+                _cancelNotice = result.Message;
+                _cancelDialogError = result.Message;
+                return;
             }
+            order.Status = OrderStatus.Cancelled;
+            _statusVersion++;
+            RecountStats();
+            await RefreshPrintQueue();
+            _cancelError = false;
+            _cancelNotice = result.Message;
+            await CloseCancelDialogCore();
         }
         catch (Exception)
         {
             _cancelError = true;
             _cancelNotice = "خطا در لغو سفارش؛ وضعیت سفارش را بررسی کنید و دوباره تلاش کنید.";
+            _cancelDialogError = _cancelNotice;
         }
         finally
         {
