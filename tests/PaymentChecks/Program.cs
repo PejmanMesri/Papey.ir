@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Papey.Models;
 using Papey.Services;
 
 int checks=0;void Check(bool ok,string name){if(!ok)throw new Exception(name);checks++;Console.WriteLine("PASS: "+name);}
@@ -29,7 +30,32 @@ Check(!(await service.RequestPaymentAsync(0,"Test")).Success&&fake.Calls==calls,
 var empty=Settings();empty["ZARINPAL_MERCHANT_ID"]=Guid.Empty.ToString();Check(!Service(fake,empty).IsConfigured&&!(await Service(fake,empty).RequestPaymentAsync(1000,"Test")).Success,"Missing production merchant fails closed");
 var unsafeCallback=Settings();unsafeCallback["ZARINPAL_CALLBACK_URL"]="http://papey.ir/payment/callback";Check(!Service(fake,unsafeCallback).IsConfigured,"Production callback requires HTTPS");
 var sandbox=Service(fake,Settings(true));Check(sandbox.IsSandbox&&sandbox.GatewayBase=="https://sandbox.zarinpal.com","Sandbox remains isolated from production");
-fake.Timeout=true;Check(!(await service.RequestPaymentAsync(1000,"Test")).Success&&!(await service.VerifyPaymentAsync(authority,1000)).Success,"Network timeouts cannot confirm payment or leak exception details");
+fake.Json=JsonSerializer.Serialize(new{data=new{code=100,message="Reversed"},errors=Array.Empty<string>()});
+var reverse=await service.ReversePaymentAsync(authority);
+Check(reverse.Success&&fake.Url=="https://payment.zarinpal.com/pg/v4/payment/reverse.json","Successful reverse calls official Zarinpal reverse endpoint");
+using(var doc=JsonDocument.Parse(fake.Body!)){Check(doc.RootElement.GetProperty("merchant_id").GetString()==merchant&&doc.RootElement.GetProperty("authority").GetString()==authority,"Reverse sends merchant and transaction authority");}
+var sandboxReverse=await sandbox.ReversePaymentAsync(authority);
+Check(sandboxReverse.Success&&fake.Url=="https://sandbox.zarinpal.com/pg/v4/payment/reverse.json","Sandbox reverse stays on isolated sandbox endpoint");
+foreach(var (code,expected) in new[]{(-60,"بانک"),(-61,"قابل بازگشت نیست"),(-62,"آی‌پی"),(-63,"۳۰ دقیقه")}){
+ fake.Json="{\"data\":{},\"errors\":{\"code\":"+code+",\"message\":\"private provider details\"}}";
+ var rejectedReverse=await service.ReversePaymentAsync(authority);
+ Check(!rejectedReverse.Success&&rejectedReverse.Error!.Contains(expected)&&!rejectedReverse.Error.Contains("private"),$"Zarinpal reverse error {code} is explained without exposing provider details");
+}
+fake.Json=$$"""{"data":{"code":100,"message":"Reversed"},"errors":[]}""";fake.Status=HttpStatusCode.InternalServerError;
+Check(!(await service.ReversePaymentAsync(authority)).Success,"HTTP failure cannot masquerade as successful reverse");fake.Status=HttpStatusCode.OK;
+var callsBeforeReverseInvalid=fake.Calls;
+Check(!(await service.ReversePaymentAsync("")).Success&&!(await service.ReversePaymentAsync("../../anything")).Success&&fake.Calls==callsBeforeReverseInvalid,"Invalid reverse authorities never contact provider");
+var zarinpalPaidOrder=new Order{OrderNumber="PY-Z",PaymentMethod=PaymentMethods.Zarinpal,PaymentAuthority=authority,PaidAt=DateTime.UtcNow,Status=OrderStatus.Paid};
+Check(OrderCancellationService.CanCancel(zarinpalPaidOrder)&&OrderCancellationService.ZarinpalAuthority(zarinpalPaidOrder)==authority,"Paid Zarinpal order is eligible for admin cancellation");
+var zarinpalTestOrder=new Order{OrderNumber="PT-CANCEL",PaymentMethod=PaymentMethods.Zarinpal,PaymentAuthority="test:"+authority,PaidAt=DateTime.UtcNow,Status=OrderStatus.Paid};
+Check(OrderCancellationService.CanCancel(zarinpalTestOrder)&&OrderCancellationService.ZarinpalAuthority(zarinpalTestOrder)==authority,"Zarinpal payment-test order strips its test authority prefix");
+var digiPaidOrder=new Order{OrderNumber="PY-D",PaymentMethod=PaymentMethods.DigiPay,PaymentAuthority=DigiPayService.CheckoutAuthority("DGP"),PaidAt=DateTime.UtcNow,Status=OrderStatus.Paid};
+Check(!OrderCancellationService.CanCancel(digiPaidOrder)&&OrderCancellationService.ZarinpalAuthority(digiPaidOrder) is null,"Admin cancellation is limited to Zarinpal orders");
+var unpaidZarinpalOrder=new Order{OrderNumber="PY-U",PaymentMethod=PaymentMethods.Zarinpal,PaymentAuthority=authority,Status=OrderStatus.Pending};
+var cancelledZarinpalOrder=new Order{OrderNumber="PY-C",PaymentMethod=PaymentMethods.Zarinpal,PaymentAuthority=authority,PaidAt=DateTime.UtcNow,Status=OrderStatus.Cancelled};
+var invalidAuthorityOrder=new Order{OrderNumber="PY-BAD",PaymentMethod=PaymentMethods.Zarinpal,PaymentAuthority="invalid",PaidAt=DateTime.UtcNow,Status=OrderStatus.Paid};
+Check(!OrderCancellationService.CanCancel(unpaidZarinpalOrder)&&!OrderCancellationService.CanCancel(cancelledZarinpalOrder)&&!OrderCancellationService.CanCancel(invalidAuthorityOrder),"Unpaid, already cancelled and invalid-authority Zarinpal orders are not cancellation targets");
+fake.Timeout=true;Check(!(await service.RequestPaymentAsync(1000,"Test")).Success&&!(await service.VerifyPaymentAsync(authority,1000)).Success&&!(await service.ReversePaymentAsync(authority)).Success,"Network timeouts cannot confirm payment, reverse or leak exception details");
 Dictionary<string,string?> DigiSettings()=>new(){["DIGIPAY_ENABLED"]="true",["DIGIPAY_USERNAME"]="merchant-user",["DIGIPAY_PASSWORD"]="merchant-pass",["DIGIPAY_CLIENT_ID"]="client-id",["DIGIPAY_CLIENT_SECRET"]="client-secret"};
 DigiPayService Digi(DigiPayFakeHttp handler,Dictionary<string,string?>? settings=null)=>new(new ConfigurationBuilder().AddInMemoryCollection(settings??DigiSettings()).Build(),NullLogger<DigiPayService>.Instance,new HttpClient(handler));
 const string digiCallback="https://papey.ir/payment/digipay/callback";

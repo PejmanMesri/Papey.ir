@@ -4,11 +4,13 @@
 @rendermode InteractiveServer
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject ShippingSmsQueue ShippingSms
+@inject OrderCancellationService OrderCancellation
 
 <PageTitle>فروش و تراکنش‌ها | پنل مدیریت پاپی</PageTitle>
 
 <h1 style="margin-top:0">💰 فروش و تراکنش‌ها</h1>
 @if (_trackingNotice is not null) { <div class="alert-papey alert-info" role="status">@_trackingNotice</div> }
+@if (_cancelNotice is not null) { <div class="alert-papey @(_cancelError ? "alert-danger" : "alert-info")" role="@(_cancelError ? "alert" : "status")">@_cancelNotice</div> }
 
 <div class="card-box"><h2>چاپ خودکار سفارش‌ها</h2><p>@Fa(_waitingPrints) فاکتور در صف چاپ است. برنامه Papey Order Printer باید روی رایانه متصل به چاپگر باز و به حساب مدیر وارد شده باشد.</p>@if(_printError is not null){<p role="status">آخرین خطای چاپ: @_printError</p>}</div>
 <div class="stat-grid">
@@ -92,6 +94,12 @@
                             @(_expandedId == o.Id ? "▲ بستن" : "🔍 جزئیات")
                         </button>
                         @if (o.PaidAt is not null && o.Status != OrderStatus.Cancelled) { <button class="btn-papey btn-sm btn-outline" @onclick="() => OpenShipment(o)">اطلاعات ارسال</button> }
+                        @if (OrderCancellationService.CanCancel(o))
+                        {
+                            <button class="btn-papey btn-sm btn-danger-papey" disabled="@(_cancellingOrderId is not null)" title="بازگشت وجه زرین‌پال فقط تا ۳۰ دقیقه پس از پرداخت امکان‌پذیر است" @onclick="() => CancelZarinpalOrder(o)">
+                                @(_cancellingOrderId == o.Id ? "در حال لغو..." : "لغو و بازگشت وجه")
+                            </button>
+                        }
                         <a class="btn-papey btn-sm btn-outline" href="/admin/print/order/@o.Id" target="_blank" title="چاپ فاکتور (پرینتر حرارتی)">🖨</a>
                     </div>
                 </td>
@@ -218,6 +226,9 @@
     private int? _expandedId;
     private string? _trackingNotice;
     private bool _savingTracking;
+    private int? _cancellingOrderId;
+    private string? _cancelNotice;
+    private bool _cancelError;
     private int _statusVersion;
     private readonly Dictionary<int, TrackingForm> _trackingDrafts = new();
     private sealed class TrackingForm { public string Courier { get; set; } = ""; public string Number { get; set; } = ""; }
@@ -303,6 +314,56 @@
         _waitingPrints=await db.OrderPrintJobs.CountAsync(j=>j.PrintedAt==null&&j.Order.PaidAt!=null&&j.Order.Status!=OrderStatus.Cancelled);
         _printError=await db.OrderPrintJobs.Where(j=>j.PrintedAt==null&&j.LastError!=null).OrderByDescending(j=>j.CreatedAt).Select(j=>j.LastError).FirstOrDefaultAsync();
         RecountStats();
+    }
+
+    private async Task CancelZarinpalOrder(Order o)
+    {
+        if (_cancellingOrderId is not null) return;
+        if (!OrderCancellationService.CanCancel(o))
+        {
+            _cancelError = true;
+            _cancelNotice = "این سفارش قابل لغو و بازگشت وجه از طریق زرین‌پال نیست.";
+            return;
+        }
+        bool confirmed;
+        try
+        {
+            confirmed = await JS.InvokeAsync<bool>("confirm",
+                $"آیا از لغو سفارش {o.OrderNumber} و بازگشت وجه از طریق زرین‌پال مطمئن هستید؟");
+        }
+        catch (JSException)
+        {
+            confirmed = false;
+        }
+        if (!confirmed) return;
+        _cancellingOrderId = o.Id;
+        _cancelNotice = null;
+        _cancelError = false;
+        try
+        {
+            var result = await OrderCancellation.CancelAsync(o.Id);
+            _cancelError = !result.Success;
+            _cancelNotice = result.Message;
+            if (result.Success)
+            {
+                o.Status = OrderStatus.Cancelled;
+                _statusVersion++;
+                RecountStats();
+                await using var db = await DbFactory.CreateDbContextAsync();
+                _waitingPrints = await db.OrderPrintJobs.CountAsync(j => j.PrintedAt == null && j.Order.PaidAt != null && j.Order.Status != OrderStatus.Cancelled);
+                _printError = await db.OrderPrintJobs.Where(j => j.PrintedAt == null && j.LastError != null)
+                    .OrderByDescending(j => j.CreatedAt).Select(j => j.LastError).FirstOrDefaultAsync();
+            }
+        }
+        catch (Exception)
+        {
+            _cancelError = true;
+            _cancelNotice = "خطا در لغو سفارش؛ وضعیت سفارش را بررسی کنید و دوباره تلاش کنید.";
+        }
+        finally
+        {
+            _cancellingOrderId = null;
+        }
     }
 
     private async Task SetStatus(Order o, string statusStr)

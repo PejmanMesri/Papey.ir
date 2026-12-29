@@ -113,6 +113,7 @@ builder.Services.AddHostedService<OrderAdminSmsWorker>();
 builder.Services.AddScoped<ShippingSmsQueue>();
 builder.Services.AddHostedService<ShippingSmsWorker>();
 builder.Services.AddSingleton<ZarinpalService>();
+builder.Services.AddScoped<OrderCancellationService>();
 builder.Services.AddHttpClient<ParsianService>(client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<DigiPayService>();
 builder.Services.AddHostedService<PendingOrderExpiryService>();

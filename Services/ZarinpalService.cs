@@ -13,6 +13,7 @@ public class ZarinpalOptions
 
 public record PaymentRequestResult(bool Success, string? Authority, string? PaymentUrl, string? Error);
 public record PaymentVerifyResult(bool Success, long RefId, string? Error);
+public record PaymentReverseResult(bool Success, string? Error);
 
 public class ZarinpalService
 {
@@ -49,14 +50,26 @@ public class ZarinpalService
         return root.TryGetProperty("data", out data) && data.ValueKind == JsonValueKind.Object
             && data.TryGetProperty("code", out var value) && value.TryGetInt32(out code);
     }
+    private static int? ErrorCode(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object
+            && errors.TryGetProperty("code", out var value) && value.TryGetInt32(out var parsed)) return parsed;
+        return Data(root, out _, out var dataCode) ? dataCode : null;
+    }
     private static string Error(JsonElement root, string operation)
     {
-        int? code = null;
-        if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object
-            && errors.TryGetProperty("code", out var value) && value.TryGetInt32(out var parsed)) code = parsed;
-        else if (Data(root, out _, out var dataCode)) code = dataCode;
+        var code = ErrorCode(root);
         return code is int number ? $"زرین‌پال {operation} را نپذیرفت (کد {number})." : "پاسخ درگاه پرداخت معتبر نیست؛ دوباره تلاش کنید.";
     }
+    private static string ReverseError(JsonElement root) => ErrorCode(root) switch
+    {
+        -60 => "امکان بازگشت وجه این تراکنش از طریق بانک وجود ندارد.",
+        -61 => "این تراکنش قابل بازگشت نیست یا قبلاً برگشت داده شده است.",
+        -62 => "آی‌پی درگاه زرین‌پال برای بازگشت وجه تنظیم نشده است؛ با پشتیبانی زرین‌پال تماس بگیرید.",
+        -63 => "مهلت بازگشت وجه زرین‌پال (۳۰ دقیقه پس از پرداخت) به پایان رسیده است.",
+        _ => Error(root, "بازگشت وجه")
+    };
     public async Task<PaymentRequestResult> RequestPaymentAsync(long amountRials, string description, string? mobile = null, string? email = null, string? callbackUrl = null)
     {
         if (!IsConfigured) return new(false, null, null, "درگاه پرداخت هنوز فعال نشده است. با پشتیبانی تماس بگیرید.");
@@ -99,6 +112,24 @@ public class ZarinpalService
         {
             _logger.LogWarning("Zarinpal verify failed ({Failure})", ex.GetType().Name);
             return new(false, 0, "ارتباط برای تأیید پرداخت برقرار نشد. اگر مبلغ کسر شده، کد سفارش را به پشتیبانی اعلام کنید.");
+        }
+    }
+    public async Task<PaymentReverseResult> ReversePaymentAsync(string authority)
+    {
+        if (!IsConfigured || !ValidAuthority(authority)) return new(false, "مشخصات لغو پرداخت معتبر نیست.");
+        try
+        {
+            var payload = new { merchant_id = _opt.MerchantId, authority };
+            using var res = await _http.PostAsync(GatewayBase + "/pg/v4/payment/reverse.json", new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            if (res.IsSuccessStatusCode && Data(doc.RootElement, out _, out var code) && code == 100)
+                return new(true, null);
+            return new(false, ReverseError(doc.RootElement));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            _logger.LogWarning("Zarinpal reverse failed ({Failure})", ex.GetType().Name);
+            return new(false, "ارتباط با درگاه پرداخت برای بازگشت وجه برقرار نشد؛ کمی بعد دوباره تلاش کنید.");
         }
     }
 }

@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Sockets;
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Papey.Data;
 using Papey.Models;
@@ -55,5 +58,44 @@ try{
  var digiJsonPage=await client.GetAsync(digiJsonLocation);await db.Entry(digiJson).ReloadAsync();
  Check(digiJsonPage.IsSuccessStatusCode&&digiJson.Status==OrderStatus.PaymentFailed&&digiJson.PaidAt==null,"Customer DigiPay JSON cancellation stays unpaid");
  Check(await db.OrderAdminSmsJobs.CountAsync()==0&&await db.OrderPrintJobs.CountAsync()==0,"Invalid, cancelled and repeated callbacks enqueue no paid-order side effects");
+ var zarinpalPaid=Order("TEST-ZP-CANCEL","A"+new string('3',35));zarinpalPaid.PaymentMethod=PaymentMethods.Zarinpal;zarinpalPaid.Status=OrderStatus.Paid;zarinpalPaid.PaidAt=DateTime.UtcNow;zarinpalPaid.PaymentRefId="ZP-1";
+ var zarinpalRejected=Order("TEST-ZP-REJECT","A"+new string('4',35));zarinpalRejected.PaymentMethod=PaymentMethods.Zarinpal;zarinpalRejected.Status=OrderStatus.Paid;zarinpalRejected.PaidAt=DateTime.UtcNow;zarinpalRejected.PaymentRefId="ZP-2";
+ var digiUnrefunded=Order("TEST-DIGI-KEEP");digiUnrefunded.PaymentMethod=PaymentMethods.DigiPay;digiUnrefunded.PaymentAuthority=DigiPayService.CheckoutAuthority("DGP-KEEP");digiUnrefunded.Status=OrderStatus.Paid;digiUnrefunded.PaidAt=DateTime.UtcNow;
+ var zarinpalTestPaid=Order("PT-CANCEL-TEST","test:"+"A"+new string('5',35));zarinpalTestPaid.PaymentMethod=PaymentMethods.Zarinpal;zarinpalTestPaid.Status=OrderStatus.Paid;zarinpalTestPaid.PaidAt=DateTime.UtcNow;zarinpalTestPaid.PaymentRefId="ZP-TEST";
+ db.Orders.AddRange(zarinpalPaid,zarinpalRejected,digiUnrefunded,zarinpalTestPaid);await db.SaveChangesAsync();
+ var reverseFake=new FakeZarinpalHttp{Json="""{"data":{"code":100,"message":"Reversed"},"errors":[]}"""};
+ var cancellationZarinpal=new ZarinpalService(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+  ["ZARINPAL_MERCHANT_ID"]="12dcf31b-48c6-427c-bb90-36440eeae702",["ZARINPAL_SANDBOX"]="false",["ZARINPAL_CALLBACK_URL"]="https://papey.ir/payment/callback"
+ }).Build(),NullLogger<ZarinpalService>.Instance,new HttpClient(reverseFake));
+ var canceller=new OrderCancellationService(new TestDbFactory(options),cancellationZarinpal);
+ var cancelZarinpal=await canceller.CancelAsync(zarinpalPaid.Id);
+ await db.Entry(zarinpalPaid).ReloadAsync();
+ Check(cancelZarinpal.Success&&zarinpalPaid.Status==OrderStatus.Cancelled&&zarinpalPaid.PaidAt!=null&&reverseFake.Calls==1&&reverseFake.Url=="https://payment.zarinpal.com/pg/v4/payment/reverse.json","Admin cancellation reverses Zarinpal payment and cancels paid order");
+ using(var reverseBody=JsonDocument.Parse(reverseFake.Body!)){Check(reverseBody.RootElement.GetProperty("authority").GetString()==zarinpalPaid.PaymentAuthority&&reverseBody.RootElement.GetProperty("merchant_id").GetString()=="12dcf31b-48c6-427c-bb90-36440eeae702","Admin cancellation sends stored Zarinpal authority and merchant");}
+ var repeatCancel=await canceller.CancelAsync(zarinpalPaid.Id);
+ Check(!repeatCancel.Success&&reverseFake.Calls==1,"Repeated cancellation does not call Zarinpal again");
+ var digiCancelAttempt=await canceller.CancelAsync(digiUnrefunded.Id);
+ await db.Entry(digiUnrefunded).ReloadAsync();
+ Check(!digiCancelAttempt.Success&&digiUnrefunded.Status==OrderStatus.Paid&&reverseFake.Calls==1,"Admin cancellation refuses non-Zarinpal orders without provider call");
+ reverseFake.Json="""{"data":{},"errors":{"code":-63,"message":"expired"}}""";
+ var failedCancel=await canceller.CancelAsync(zarinpalRejected.Id);
+ await db.Entry(zarinpalRejected).ReloadAsync();
+ Check(!failedCancel.Success&&!failedCancel.Message.Contains("private")&&zarinpalRejected.Status==OrderStatus.Paid&&reverseFake.Calls==2,"Failed Zarinpal reversal leaves order paid");
+ reverseFake.Json="""{"data":{"code":100,"message":"Reversed"},"errors":[]}""";
+ var testCancel=await canceller.CancelAsync(zarinpalTestPaid.Id);
+ await db.Entry(zarinpalTestPaid).ReloadAsync();
+ Check(testCancel.Success&&zarinpalTestPaid.Status==OrderStatus.Cancelled&&reverseFake.Calls==3,"Paid Zarinpal payment-test order can be cancelled and refunded");
+ using(var testBody=JsonDocument.Parse(reverseFake.Body!)){Check(testBody.RootElement.GetProperty("authority").GetString()==zarinpalTestPaid.PaymentAuthority!["test:".Length..],"Payment-test cancellation strips internal test prefix from authority");}
  Console.WriteLine($"{checks} HTTP payment flow checks passed; no provider or financial calls.");
 }finally{if(server is {HasExited:false}){server.Kill(true);await server.WaitForExitAsync();}await new NpgsqlCommand($"DROP DATABASE \"{database}\" WITH (FORCE)",admin).ExecuteNonQueryAsync();if(Path.GetDirectoryName(root)==Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar)&&Path.GetFileName(root).StartsWith("papey-payment-tests-"))Directory.Delete(root,true);}
+sealed class TestDbFactory(DbContextOptions<AppDbContext> options):IDbContextFactory<AppDbContext>
+{
+ public AppDbContext CreateDbContext()=>new(options);
+ public Task<AppDbContext> CreateDbContextAsync(CancellationToken ct=default)=>Task.FromResult(CreateDbContext());
+}
+sealed class FakeZarinpalHttp:HttpMessageHandler
+{
+ public int Calls;public string? Url,Body;public string Json="{}";
+ protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+ {Calls++;Url=request.RequestUri!.ToString();Body=await request.Content!.ReadAsStringAsync(ct);return new(HttpStatusCode.OK){Content=new StringContent(Json,Encoding.UTF8,"application/json")};}
+}
