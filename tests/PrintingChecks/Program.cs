@@ -45,8 +45,15 @@ try
 {
     await using var db = factory.CreateDbContext();
     await db.GetService<IMigrator>().MigrateAsync("20261009170034_AddProductTypeFilterIcon");
-    db.Orders.Add(NewOrder(OrderStatus.Paid));
-    await db.SaveChangesAsync();
+    var historical = NewOrder(OrderStatus.Paid);
+    await db.Database.ExecuteSqlRawAsync("""
+        INSERT INTO "Orders"
+            ("OrderNumber", "CustomerName", "CustomerPhone", "Province", "City", "FullAddress",
+             "TotalAmount", "ShippingCost", "GrandTotal", "Status", "CreatedAt", "PaidAt", "PaymentRefId")
+        VALUES ({0}, {1}, {2}, {3}, {4}, {5}, 0, 0, 0, {6}, {7}, {8}, {9})
+        """, historical.OrderNumber, historical.CustomerName, historical.CustomerPhone, historical.Province,
+        historical.City, historical.FullAddress, (int)historical.Status, historical.CreatedAt,
+        historical.PaidAt!, historical.PaymentRefId!);
     await db.Database.MigrateAsync();
     Check(!await db.OrderPrintJobs.AnyAsync(), "Migration does not print historical paid orders");
 
@@ -168,6 +175,19 @@ try
     var apiOrder = NewOrder(OrderStatus.Paid);
     db.Orders.Add(apiOrder);
     await db.SaveChangesAsync();
+    var labelResponse = await http.GetAsync($"/admin/print/label/{apiOrder.Id}?autoPrint=false");
+    labelResponse.EnsureSuccessStatusCode();
+    var labelHtml = WebUtility.HtmlDecode(await labelResponse.Content.ReadAsStringAsync());
+    Check(labelHtml.Contains("class=\"shipping-label\"") &&
+          labelHtml.Contains($"data-order-id=\"{apiOrder.Id}\"") &&
+          labelHtml.Contains(apiOrder.FullAddress) &&
+          labelHtml.Contains(PersianHelpers.ToPersianDigits(apiOrder.CustomerPhone)) &&
+          labelHtml.Contains("76.2mm 152.4mm"),
+        "Label print page renders the recipient address and phone for a 3x6 label");
+    var salesHtml = await http.GetStringAsync("/admin/sales");
+    Check(salesHtml.Contains($"/admin/print/label/{apiOrder.Id}") &&
+          salesHtml.Contains($"href=\"/admin/print/order/{apiOrder.Id}\""),
+        "Admin sales table exposes the separate invoice and 3x6 label print buttons");
     notification = "";
     while (!notification.Contains("PrintJobsAvailable"))
     {
