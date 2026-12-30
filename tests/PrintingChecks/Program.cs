@@ -178,18 +178,22 @@ try
     var labelResponse = await http.GetAsync($"/admin/print/label/{apiOrder.Id}?autoPrint=false");
     labelResponse.EnsureSuccessStatusCode();
     var labelHtml = WebUtility.HtmlDecode(await labelResponse.Content.ReadAsStringAsync());
+    var captionIndex = labelHtml.IndexOf("گیرنده:");
+    var addressIndex = labelHtml.IndexOf(apiOrder.FullAddress);
     Check(labelHtml.Contains("class=\"shipping-label\"") &&
           labelHtml.Contains($"data-order-id=\"{apiOrder.Id}\"") &&
+          captionIndex >= 0 && captionIndex < addressIndex &&
           labelHtml.Contains(apiOrder.Province) &&
           labelHtml.Contains(apiOrder.City) &&
           labelHtml.Contains(apiOrder.FullAddress) &&
+          labelHtml.Contains(apiOrder.CustomerName) &&
+          labelHtml.Contains("class=\"label-contact\"") &&
           labelHtml.Contains(PersianHelpers.ToPersianDigits(apiOrder.CustomerPhone)) &&
           labelHtml.Contains("60mm 30mm") &&
-          !labelHtml.Contains(apiOrder.CustomerName) &&
           !labelHtml.Contains(apiOrder.OrderNumber) &&
           !labelHtml.Contains("Papey.ir") &&
           !labelHtml.Contains("کد پستی"),
-        "Label print page renders only the recipient address and phone for a 3x6 cm label");
+        "Label print page renders گیرنده: before the address with name next to phone for a 3x6 cm label");
     var salesHtml = await http.GetStringAsync("/admin/sales");
     Check(salesHtml.Contains($"/admin/print/label/{apiOrder.Id}") &&
           salesHtml.Contains($"href=\"/admin/print/order/{apiOrder.Id}\""),

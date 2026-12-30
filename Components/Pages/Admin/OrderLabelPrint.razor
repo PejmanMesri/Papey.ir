@@ -20,8 +20,11 @@ else
 
     <div class="shipping-label" data-print-ready="true" data-order-id="@_order.Id">
         <div class="label-content">
-            <div class="label-address">@_order.Province، @_order.City، @_order.FullAddress</div>
-            <div class="label-phone" dir="ltr">@PersianHelpers.ToPersianDigits(_order.CustomerPhone)</div>
+            <div class="label-address"><span class="label-caption">گیرنده:</span> @_order.Province، @_order.City، @_order.FullAddress</div>
+            <div class="label-contact">
+                <span class="label-name">@_order.CustomerName</span>
+                <span class="label-phone" dir="ltr">@PersianHelpers.ToPersianDigits(_order.CustomerPhone)</span>
+            </div>
         </div>
     </div>
 }
@@ -54,9 +57,21 @@ else
         overflow-wrap: anywhere;
     }
 
+    .label-caption { font-weight: 800; }
+
+    .label-contact {
+        display: flex; align-items: baseline; justify-content: space-between; gap: 1.5mm;
+        flex: none; min-width: 0;
+    }
+
+    .label-name {
+        min-width: 0; font-weight: 700; line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+
     .label-phone {
         direction: ltr; text-align: right; flex: none;
-        font-size: 1.25em; font-weight: 800; line-height: 1.2;
+        font-size: 1.2em; font-weight: 800; line-height: 1.2;
         letter-spacing: .02em; white-space: nowrap;
     }
 
