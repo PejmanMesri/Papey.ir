@@ -89,8 +89,8 @@ before retrying login. Transient server failures must be retried with backoff.
 ## Manual 3x6 shipping label
 
 The admin sales table has a second print button that opens
-`/admin/print/label/{orderId}`. It renders the recipient name, phone, address,
-and postal code for a 3 in x 6 in (76.2 x 152.4 mm) portrait label intended for
+`/admin/print/label/{orderId}`. It renders only the recipient shipping address
+and phone number for a 3 x 6 cm (60 x 30 mm, landscape) label roll intended for
 the TTP-224 Pro. Printing uses the browser print dialog (`papey.printShippingLabel`)
 and is independent of the automatic paid-order queue and desktop printer agent.
 `?autoPrint=false` suppresses the automatic print dialog.

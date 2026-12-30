@@ -180,10 +180,16 @@ try
     var labelHtml = WebUtility.HtmlDecode(await labelResponse.Content.ReadAsStringAsync());
     Check(labelHtml.Contains("class=\"shipping-label\"") &&
           labelHtml.Contains($"data-order-id=\"{apiOrder.Id}\"") &&
+          labelHtml.Contains(apiOrder.Province) &&
+          labelHtml.Contains(apiOrder.City) &&
           labelHtml.Contains(apiOrder.FullAddress) &&
           labelHtml.Contains(PersianHelpers.ToPersianDigits(apiOrder.CustomerPhone)) &&
-          labelHtml.Contains("76.2mm 152.4mm"),
-        "Label print page renders the recipient address and phone for a 3x6 label");
+          labelHtml.Contains("60mm 30mm") &&
+          !labelHtml.Contains(apiOrder.CustomerName) &&
+          !labelHtml.Contains(apiOrder.OrderNumber) &&
+          !labelHtml.Contains("Papey.ir") &&
+          !labelHtml.Contains("کد پستی"),
+        "Label print page renders only the recipient address and phone for a 3x6 cm label");
     var salesHtml = await http.GetStringAsync("/admin/sales");
     Check(salesHtml.Contains($"/admin/print/label/{apiOrder.Id}") &&
           salesHtml.Contains($"href=\"/admin/print/order/{apiOrder.Id}\""),
