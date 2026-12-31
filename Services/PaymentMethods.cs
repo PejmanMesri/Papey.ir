@@ -11,7 +11,7 @@ public static class PaymentMethods
     {
         Zarinpal => "زرین‌پال",
         Parsian => "تجارت الکترونیک پارسیان",
-        DigiPay => "پرداخت قسطی دیجی پی",
+        DigiPay => "پرداخت قسطی دیجی‌پی",
         Free => "رایگان",
         null or "" => "نامشخص",
         _ => method!

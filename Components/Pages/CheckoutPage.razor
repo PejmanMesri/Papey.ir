@@ -79,32 +79,43 @@ else
                 </div>
                 <p style="font-size:0.8rem; color:var(--papey-muted)">📌 این آدرس به‌طور خودکار در حساب کاربری شما ذخیره می‌شود.</p>
                 <fieldset class="payment-method-fieldset">
-                    <legend class="form-label">روش پرداخت</legend>
+                    <legend class="form-label payment-method-legend">روش پرداخت</legend>
                     <div class="payment-method-options" role="radiogroup" aria-label="روش پرداخت">
-                        <label class="payment-method-option @(_paymentMethod == PaymentMethods.Zarinpal ? "is-selected" : "")">
-                            <input type="radio" name="paymentMethod" value="@PaymentMethods.Zarinpal"
-                                   checked="@(_paymentMethod == PaymentMethods.Zarinpal)"
-                                   @onchange="OnPaymentMethodChanged" />
-                            <span class="payment-method-mark" aria-hidden="true">ز</span>
+                        <label class="payment-method-option payment-method-option--zarinpal @(_paymentMethod == PaymentMethods.Zarinpal ? "is-selected" : "")">
+                            <span class="payment-method-logo payment-method-logo--zarinpal" aria-hidden="true">
+                                <img src="/img/payment/zarinpal-logo.svg" alt="" width="27" height="37" />
+                            </span>
                             <span class="payment-method-copy">
                                 <strong>@PaymentMethods.Label(PaymentMethods.Zarinpal)</strong>
                                 <small>پرداخت آنلاین امن با کارت‌های عضو شتاب</small>
                             </span>
+                            <input type="radio" name="paymentMethod" value="@PaymentMethods.Zarinpal"
+                                   checked="@(_paymentMethod == PaymentMethods.Zarinpal)"
+                                   @onchange="OnPaymentMethodChanged" />
                         </label>
                         @if (_digiPayAvailable)
                         {
-                            <label class="payment-method-option @(_paymentMethod == PaymentMethods.DigiPay ? "is-selected" : "")">
+                            <label class="payment-method-option payment-method-option--digipay @(_paymentMethod == PaymentMethods.DigiPay ? "is-selected" : "")">
+                                <span class="payment-method-logo payment-method-logo--digipay" aria-hidden="true">
+                                    <img src="/img/payment/digipay-logo.svg" alt="" width="42" height="42" />
+                                </span>
+                                <span class="payment-method-copy">
+                                    <span class="payment-method-title-row">
+                                        <strong>@PaymentMethods.Label(PaymentMethods.DigiPay)</strong>
+                                        <span class="payment-method-installment-badge">۴ قسط</span>
+                                    </span>
+                                    <small>قسطی و اعتباری با حساب دیجی‌کالا</small>
+                                </span>
                                 <input type="radio" name="paymentMethod" value="@PaymentMethods.DigiPay"
                                        checked="@(_paymentMethod == PaymentMethods.DigiPay)"
                                        @onchange="OnPaymentMethodChanged" />
-                                <span class="payment-method-mark" aria-hidden="true">د</span>
-                                <span class="payment-method-copy">
-                                    <strong>@PaymentMethods.Label(PaymentMethods.DigiPay)</strong>
-                                    <small>پرداخت قسطی و اعتباری با دیجی‌پی</small>
-                                </span>
                             </label>
                         }
                     </div>
+                    <p class="payment-method-note">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
+                        اتصال امن به درگاه پرداخت؛ اطلاعات کارت شما نزد فروشگاه ذخیره نمی‌شود.
+                    </p>
                 </fieldset>
                 @if (_error is not null)
                 {
