@@ -1,4 +1,5 @@
 /* ===== Papey - tshock.ir inspired theme ===== */
+@font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Variable.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
 :root {
     --papey-dark: #1a1a1a;
     --papey-darker: #111111;

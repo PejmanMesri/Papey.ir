@@ -228,9 +228,9 @@ app.UseAntiforgery();
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 app.MapCustomDesignEndpoints();
-app.MapGet("/sitemap.xml", async (StoreSeo seo) => Results.Text(await seo.SitemapAsync(), "application/xml; charset=utf-8"));
-app.MapGet("/robots.txt", (StoreSeo seo) => Results.Text(
-    "User-agent: *\nDisallow: /admin\nDisallow: /account\nDisallow: /cart\nDisallow: /checkout\nDisallow: /login\nDisallow: /register\nDisallow: /search\nDisallow: /payment/\nSitemap: " + seo.Url("/sitemap.xml") + "\n", "text/plain"));
+app.MapMethods("/sitemap.xml", new[] { "GET", "HEAD" }, async (StoreSeo seo) => Results.Text(await seo.SitemapAsync(), "application/xml; charset=utf-8"));
+app.MapMethods("/robots.txt", new[] { "GET", "HEAD" }, (StoreSeo seo) => Results.Text(seo.RobotsText(), "text/plain; charset=utf-8"));
+app.MapMethods("/llms.txt", new[] { "GET", "HEAD" }, async (StoreSeo seo) => Results.Text(await seo.LlmsTextAsync(), "text/plain; charset=utf-8"));
 
 // Cookie auth endpoints (login/register/logout via form posts)
 app.MapPost("/account/login", async (HttpContext http, [FromForm] string identifier, [FromForm] string password,

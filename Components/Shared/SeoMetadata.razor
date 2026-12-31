@@ -26,8 +26,8 @@
                 <meta property="og:image:alt" content="@info.Title" />
                 <meta name="twitter:image" content="@info.Image" />
             }
-            @if (info.ProductJson is not null) { <script type="application/ld+json">@((MarkupString)info.ProductJson)</script> }
-            @if (info.SiteJson is not null) { <script type="application/ld+json">@((MarkupString)info.SiteJson)</script> }
+            @if (info.ProductJson is not null) { @((MarkupString)JsonLdTag(info.ProductJson)) }
+            @if (info.SiteJson is not null) { @((MarkupString)JsonLdTag(info.SiteJson)) }
         }
     </HeadContent>
 }
@@ -52,4 +52,5 @@
         StateHasChanged();
     });
     public void Dispose() { _version++; Navigation.LocationChanged -= LocationChanged; }
+    private static string JsonLdTag(string json) => $"<script type=\"application/ld+json\">{json.Replace("</", "<\\/")}</script>";
 }
